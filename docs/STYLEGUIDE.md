@@ -468,7 +468,7 @@ Add both `.card` and `.activatable` to get hover/active states:
 
 `GtkButton` with `.card` gets this automatically.
 
-Shell cards and boxed preference groups are flat: `packages/widgets/src/style.ts` suppresses shadows on `.card`, `.boxed-list` and `.boxed-list-separate > row`. Keep native backgrounds, corners and interaction states; do not reintroduce component shadows when adjusting Adwaita styling.
+Shell cards and boxed preference groups keep Adwaita's native card ring, shadow, background, corners and interaction states. `style.ts` does not flatten them. Only shell panels that are not cards (for example the switcher container) suppress their own focus outline.
 
 ### Validation States
 

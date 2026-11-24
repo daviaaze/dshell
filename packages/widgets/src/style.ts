@@ -32,12 +32,9 @@ button.bar-vertical-content-button,
   box-shadow: none;
 }
 
-/* Shell cards keep Adwaita's colors and corners but swap the blurred shadow for a
-   flat 1px edge, so card boundaries stay visible on light palettes. */
-.card,
-.boxed-list,
-.boxed-list-separate > row {
-  box-shadow: 0 0 0 1px var(--border-color);
+/* Switcher panel is a grab-focus container, not a control: no focus ring. */
+.switcher-panel:focus {
+  outline: none;
 }
 
 /* Dock running/focused indicator under the app icon. */

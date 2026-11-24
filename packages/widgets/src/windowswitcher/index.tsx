@@ -279,7 +279,7 @@ export default () => {
                 orientation={Gtk.Orientation.VERTICAL}
                 spacing={SURFACE_SPACING}
                 widthRequest={panelWidth}
-                cssClasses={['card', 'background']}
+                cssClasses={['card', 'background', 'switcher-panel']}
                 css={`${OPAQUE_SURFACE_CSS} padding: ${SURFACE_PADDING}px;`}
             >
                 <Gtk.ScrolledWindow

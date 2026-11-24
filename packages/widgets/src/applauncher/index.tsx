@@ -255,6 +255,7 @@ export default () => {
                 marginEnd={SURFACE_PADDING}
                 orientation={Gtk.Orientation.VERTICAL}
                 spacing={8}
+                cssClasses={['card']}
             >
                 <SearchEntry mode={mode} list={list} holder={holder} updateSearch={updateSearch} />
                 <HintLabel

@@ -467,7 +467,7 @@ export default () => {
                             <Gtk.Label label="Tela e som" cssClasses={['heading']} xalign={0} />
                             <Gtk.Box
                                 orientation={Gtk.Orientation.VERTICAL}
-                                cssClasses={['card', 'frame', 'vertical']}
+                                cssClasses={['card', 'vertical']}
                             >
                                 <Gtk.Box
                                     orientation={Gtk.Orientation.VERTICAL}
