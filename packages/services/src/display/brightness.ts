@@ -56,6 +56,12 @@ export default class Brightness extends Object {
         return this.#ready;
     }
 
+    /** True when a backlight device exists for the built-in screen. */
+    @property
+    get screenAvailable(): boolean {
+        return this.#screenDev !== null;
+    }
+
     /** Screen brightness [0–1] */
     @property
     get screen(): number {
@@ -118,6 +124,7 @@ export default class Brightness extends Object {
             logger.info('brightness', 'AstalBrightness wrapper ready');
 
             // Force initial sync so bindings pick up the real value
+            this.notify('screen-available');
             this.notify('screen');
             this.notify('kbd');
 

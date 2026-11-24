@@ -1,6 +1,7 @@
 import {bus} from '@shade/services/bus';
 import {
     conservationEnabled,
+    conservationSupported,
     startConservationMonitor,
 } from '@shade/services/power/batteryConservation';
 import {onCleanup} from 'gnim';
@@ -8,9 +9,10 @@ import {QuickControlButton} from '../../common/quickControlButton';
 import type {QuickButton} from './quickButton';
 
 export default (): QuickButton => {
-    onCleanup(startConservationMonitor());
+    if (conservationSupported()) onCleanup(startConservationMonitor());
 
     return {
+        visible: conservationSupported,
         widget: (
             <QuickControlButton
                 intent="toggle"

@@ -113,6 +113,10 @@ let monitorSource = 0;
 /** Reactive conservation-mode state. Call startConservationMonitor() while a widget shows it. */
 export const conservationEnabled: Accessor<boolean> = enabledState;
 
+const [supportedState] = createState(fileExists());
+/** False on hardware without the ideapad conservation_mode sysfs control. */
+export const conservationSupported: Accessor<boolean> = supportedState;
+
 /**
  * Start the sysfs poll that keeps `conservationEnabled` fresh. One poll is shared
  * by every caller; the returned function releases the caller's claim and the poll

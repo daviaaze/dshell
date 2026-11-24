@@ -5,8 +5,9 @@ import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {IconNames} from '@shade/core/iconNames';
 import {getApp} from '@shade/services/appHandle';
+import BluetoothService from '@shade/services/bluetooth/bluetoothService';
 import WindowManager from '@shade/services/state/windowManager';
-import {type GnimNode, newObject, onCleanup} from 'gnim';
+import {type Accessor, bind, effect, type GnimNode, newObject, onCleanup} from 'gnim';
 import About from './about';
 import Appearance from './appearance';
 import Bar from './bar';
@@ -395,6 +396,9 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         split.set_show_content(true);
         updateBack();
     };
+    const destinationGates: Partial<Record<string, Accessor<boolean>>> = {
+        bluetooth: bind(BluetoothService.get_default(), 'adapterAvailable'),
+    };
     for (const [section, members] of sections) {
         const row = new Adw.ActionRow({title: section, activatable: true, useMarkup: false});
         row.add_prefix(new Gtk.Image({iconName: meta(members[0]).icon}));
@@ -402,6 +406,9 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         const nativeRow = row as unknown as Gtk.ListBoxRow;
         sidebar.append(nativeRow);
         sidebarRows.set(section, nativeRow);
+        effect(() =>
+            nativeRow.set_visible(members.some((id) => (destinationGates[id] ?? (() => true))()))
+        );
         if (members.length > 1) {
             const list = new Gtk.ListBox({
                 selectionMode: Gtk.SelectionMode.NONE,
@@ -419,6 +426,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
                 const nativeItem = item as unknown as Gtk.ListBoxRow;
                 item.connect('activated', () => navigate(id, 'section', nativeItem));
                 list.append(nativeItem);
+                effect(() => nativeItem.set_visible((destinationGates[id] ?? (() => true))()));
             }
             const body = new Gtk.Box({
                 orientation: Gtk.Orientation.VERTICAL,

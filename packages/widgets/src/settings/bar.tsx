@@ -7,6 +7,7 @@ import {barSettings} from '@shade/services/settings/bar.gschema';
 import {type Accessor, bind, computed, For, onCleanup} from 'gnim';
 import {getAppList} from '@shade/services/state/apps';
 import SystemUsage from '@shade/services/monitoring/systemUsage';
+import BluetoothService from '@shade/services/bluetooth/bluetoothService';
 import {isTrayItemHidden, trayItemKey} from '../common/trayItem';
 
 const {TOP, LEFT, RIGHT, BOTTOM} = Astal.WindowAnchor;
@@ -456,6 +457,7 @@ function ModulesGroup({bar}: {bar: Bar}) {
                 subtitle="Exibe o nível quando o dispositivo informa a bateria."
                 active={bar.showBluetoothBattery}
                 onNotifyActive={(self) => bar.setShowBluetoothBattery(self.active)}
+                visible={bind(BluetoothService.get_default(), 'adapterAvailable')}
             />
         </Adw.PreferencesGroup>
     );

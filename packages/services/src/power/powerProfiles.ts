@@ -34,6 +34,11 @@ export default class PowerProfiles {
         return (v?.unpack() ?? 'balanced') as Profile;
     }
 
+    /** True while net.hadess.PowerProfiles owns its bus name (daemon present). */
+    get available(): boolean {
+        return this.#proxy?.get_name_owner() != null;
+    }
+
     get iconName(): string {
         return `power-profile-${this.activeProfile}-symbolic`;
     }
@@ -108,6 +113,9 @@ export default class PowerProfiles {
                     }
                 }
             );
+            this.#proxy.connect('notify::g-name-owner', () => {
+                for (const cb of this.#listeners.values()) cb();
+            });
         } catch (e) {
             if (e instanceof Error)
                 logger.warn(LOG_TAG, 'failed to connect to system bus:', e.message);

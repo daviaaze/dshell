@@ -2,8 +2,9 @@ import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger from '@shade/core/logger';
+import Touchpad from '@shade/services/input/touchpad';
 import {CompositorPort} from '@shade/services/compositor/port';
-import {createState} from 'gnim';
+import {bind, createState} from 'gnim';
 import {errorMessage} from './errorMessage';
 
 export function normalizeHyprOptionKey(key: string): string {
@@ -99,7 +100,11 @@ export default () => {
                     onNotifyActive={(row) => setOption('input:left_handed', row.active)}
                 />
             </Adw.PreferencesGroup>
-            <Adw.PreferencesGroup title="Touchpad" description="Toque, arraste e rolagem.">
+            <Adw.PreferencesGroup
+                title="Touchpad"
+                description="Toque, arraste e rolagem."
+                visible={bind(Touchpad.get_default(), 'available')}
+            >
                 <Adw.SwitchRow
                     title="Tocar para clicar"
                     subtitle="Toque no touchpad para clicar."

@@ -10,6 +10,7 @@ import type {QuickDetailButton} from './quickButton';
 export default (onOpen: (self: Gtk.Button) => void): QuickDetailButton => {
     const [iconName, setIconName] = createState('power-profile-balanced-symbolic');
     const [label, setLabel] = createState('');
+    const [available, setAvailable] = createState(false);
     const [activeProfile, setActiveProfile] = createState<
         'power-saver' | 'balanced' | 'performance'
     >('balanced');
@@ -49,6 +50,7 @@ export default (onOpen: (self: Gtk.Button) => void): QuickDetailButton => {
     effect(() => {
         const _hn = {};
         const update = () => {
+            setAvailable(pp.available);
             const p = pp.activeProfile;
             setActiveProfile(p);
             setIconName(pp.iconName);
@@ -70,6 +72,7 @@ export default (onOpen: (self: Gtk.Button) => void): QuickDetailButton => {
     const detail = <LinkedBox>{choices.map(({button}) => button)}</LinkedBox>;
 
     return {
+        visible: available,
         detail,
         widget: (
             <QuickControlButton

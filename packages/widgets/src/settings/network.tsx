@@ -695,6 +695,7 @@ export default () => {
             <Adw.PreferencesGroup
                 title="Redes conhecidas"
                 description="Configurações Wi-Fi guardadas; selecione uma rede para editar."
+                visible={wifi.as((w) => w !== null)}
             >
                 <For each={knownNetworks}>
                     {(net: KnownNetwork) => (
@@ -708,12 +709,18 @@ export default () => {
                 />
             </Adw.PreferencesGroup>
             <WiredGroup wired={wired} />
-            <HotspotGroup
-                wifi={wifi}
-                network={network}
-                client={client}
-                deviceVersion={deviceVersion}
-            />
+            <With value={wifi}>
+                {(w) =>
+                    w ? (
+                        <HotspotGroup
+                            wifi={wifi}
+                            network={network}
+                            client={client}
+                            deviceVersion={deviceVersion}
+                        />
+                    ) : null
+                }
+            </With>
             <ConnectivityGroup network={network} />
         </>
     );

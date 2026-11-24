@@ -172,32 +172,21 @@ export const BrightnessSlider = () => {
     const brightness = Brightness.get_default();
     const screen = bind(brightness, 'screen');
     return (
-        <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+        <Gtk.Box
+            orientation={Gtk.Orientation.VERTICAL}
+            spacing={8}
+            visible={bind(brightness, 'screenAvailable')}
+        >
             <Gtk.Label label="Brilho" cssClasses={['heading']} xalign={0} />
-            <With value={screen.as((value) => value >= 0)}>
-                {(available) =>
-                    available ? (
-                        <Slider
-                            showIcon={false}
-                            min={1}
-                            max={100}
-                            label="Brilho da tela"
-                            icon="display-brightness-symbolic"
-                            value={screen.as((value) => value * 100)}
-                            setValue={(value) =>
-                                bus.emit('display:brightness:set', {screen: value / 100})
-                            }
-                        />
-                    ) : (
-                        <Gtk.Label
-                            label="Controle de brilho indisponível nesta tela"
-                            wrap
-                            hexpand
-                            xalign={0}
-                        />
-                    )
-                }
-            </With>
+            <Slider
+                showIcon={false}
+                min={1}
+                max={100}
+                label="Brilho da tela"
+                icon="display-brightness-symbolic"
+                value={screen.as((value) => value * 100)}
+                setValue={(value) => bus.emit('display:brightness:set', {screen: value / 100})}
+            />
         </Gtk.Box>
     );
 };

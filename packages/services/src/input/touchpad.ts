@@ -100,6 +100,7 @@ export default class Touchpad extends Object {
             'touchpad',
             `detectDevice done: available=${this.#available}, useEc=${this.#useEc}, eventPath=${this.#eventPath}`
         );
+        this.notify('available');
         if (!this.#available) {
             logger.info('touchpad', 'no touchpad detected, skipping init');
             return;

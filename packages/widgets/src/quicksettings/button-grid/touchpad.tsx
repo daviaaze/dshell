@@ -8,6 +8,7 @@ export default (): QuickButton => {
     const touchpad = Touchpad.get_default();
 
     return {
+        visible: bind(touchpad, 'available'),
         widget: (
             <QuickControlButton
                 intent="toggle"
@@ -22,7 +23,6 @@ export default (): QuickButton => {
                 actionLabel={bind(touchpad, 'enabled').as((enabled) =>
                     enabled ? 'Desativar touchpad' : 'Ativar touchpad'
                 )}
-                sensitive={bind(touchpad, 'available')}
                 onClick={() => bus.emit('input:touchpad:toggle')}
             />
         ),

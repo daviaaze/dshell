@@ -18,7 +18,7 @@ export default () => {
         const _hn = {};
         const update = () => {
             const p = pp.activeProfile;
-            setVisible(p !== 'balanced');
+            setVisible(pp.available && p !== 'balanced');
             setIconName(pp.iconName);
             setTooltip(PROFILE_LABELS[p] ?? p);
         };
