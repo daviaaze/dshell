@@ -1,0 +1,18 @@
+diff --git a/src/hyprland.vala b/src/hyprland.vala
+index 103955b..3a1c99e 100644
+--- a/src/hyprland.vala
++++ b/src/hyprland.vala
+@@ -144,6 +144,13 @@ namespace AstalHyprland {
+             stream.read_line_async.begin(Priority.DEFAULT, null, (_, res) => {
+                 try {
+                     var line = stream.read_line_async.end(res);
++                    if (line == null) {
++                        // EOF: Hyprland closed the event socket. Re-arming would
++                        // complete immediately with null again and spin forever.
++                        warning("Hyprland event socket closed");
++                        return;
++                    }
++
+                     handle_event.begin(line, (_, res) => {
+                         try {
+                             handle_event.end(res);

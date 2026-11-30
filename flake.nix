@@ -34,6 +34,10 @@
       astalNetwork = astal.packages.${system}.network.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-network-ap-key.patch ];
       });
+      # Stop re-arming the event-socket read on EOF; upstream spins forever on it.
+      astalHyprland = astal.packages.${system}.hyprland.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-hyprland-event-eof.patch ];
+      });
       xdpHyprland = hyprlandPackages.xdg-desktop-portal-hyprland.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [
           ./nix/patches/xdph-picker-owner.patch
@@ -49,7 +53,7 @@
         brightness
         cava
         greet
-        astal.packages.${system}.hyprland
+        astalHyprland
         mpris
         astalNetwork
         notifd
