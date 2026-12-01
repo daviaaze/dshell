@@ -176,6 +176,37 @@ describe('Unlock path', () => {
     });
 
     it.async(
+        'unlock is refused while a re-lock is still unconfirmed, then works after real release',
+        async () => {
+            const {natives, service, state} = setup();
+            await withFakeService(service, async () => {
+                state.lock();
+                service.lock();
+                natives[0].emit('locked');
+                service.unlock();
+                expect(service.holdsLock).toBe(false);
+
+                // Re-lock requested but not yet confirmed by the compositor.
+                service.lock();
+                expect(natives.length).toBe(2);
+                expect(service.isLocked).toBe(false);
+                expect(service.holdsLock).toBe(true);
+                state.unlock();
+                expect(state.screenlocked).toBe(true);
+
+                natives[1].emit('locked');
+                state.unlock();
+                expect(state.screenlocked).toBe(true);
+
+                service.unlock();
+                expect(service.holdsLock).toBe(false);
+                state.unlock();
+                expect(state.screenlocked).toBe(false);
+            });
+        }
+    );
+
+    it.async(
         'capture stays refused for the whole window: held lock, ignored unlock, until real release',
         async () => {
             const {natives, service, state} = setup();

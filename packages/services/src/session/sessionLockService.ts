@@ -74,6 +74,15 @@ export default class SessionLockService extends Object {
         return this.#lock?.is_locked() ?? false;
     }
 
+    /**
+     * True while a compositor lock is requested but unanswered (requesting or
+     * stalled) or acquired. A released lock (confirmed, then unlock() issued)
+     * no longer counts.
+     */
+    get holdsLock(): boolean {
+        return (this.#lock !== null && !this.#confirmed) || this.isLocked;
+    }
+
     // ── Public API ──
 
     /** Request the session to be locked. */

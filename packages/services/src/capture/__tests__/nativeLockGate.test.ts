@@ -11,7 +11,7 @@ describe('Native capture lock gate', () => {
         let nativeLocked = true;
         SessionLockService.get_default = () =>
             ({
-                get isLocked() {
+                get holdsLock() {
                     return nativeLocked;
                 },
             }) as SessionLockService;

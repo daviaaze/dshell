@@ -48,7 +48,7 @@ export function requireCaptureFile(path: string): void {
 
 /** New captures are forbidden during authentication; cleanup remains unrestricted. */
 export function captureBlocked(): boolean {
-    return ShellState.get_default().screenlocked || SessionLockService.get_default().isLocked;
+    return ShellState.get_default().screenlocked || SessionLockService.get_default().holdsLock;
 }
 
 /** Atomically create a fresh 0700 directory, never following an existing path. */

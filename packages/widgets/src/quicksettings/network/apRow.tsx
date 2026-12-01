@@ -20,59 +20,7 @@ import {
     deleteConnectionAsync,
     signalIconName,
 } from './utils';
-
-// ── Operation guard ──
-//
-// NetworkManager runs one activation at a time per device, so connect/disconnect claim their
-// device. Forget only touches saved profiles: it claims its SSID on the device and neither
-// blocks nor is blocked by activations of other networks. Operations on other devices never conflict.
-type WifiOp = 'connect' | 'disconnect' | 'forget';
-
-interface DeviceOps {
-    activation: {ssid: string} | null;
-    forgetting: Set<string>;
-}
-
-const deviceOps = new WeakMap<NM.DeviceWifi, DeviceOps>();
-
-function claimDevice(device: NM.DeviceWifi, kind: WifiOp, ssid: string): () => void {
-    let ops = deviceOps.get(device);
-    if (!ops) {
-        ops = {activation: null, forgetting: new Set()};
-        deviceOps.set(device, ops);
-    }
-    const claimed = ops;
-    const busy = () =>
-        new WifiOperationError(
-            'Outra operação Wi-Fi está em andamento. Aguarde e tente novamente.'
-        );
-    if (kind === 'forget') {
-        if (claimed.forgetting.has(ssid) || claimed.activation?.ssid === ssid) throw busy();
-        claimed.forgetting.add(ssid);
-        return () => claimed.forgetting.delete(ssid);
-    }
-    if (claimed.activation || claimed.forgetting.has(ssid)) throw busy();
-    claimed.activation = {ssid};
-    return () => {
-        claimed.activation = null;
-    };
-}
-
-async function guardedOp(
-    wifi: Network.Wifi,
-    ssid: string,
-    kind: WifiOp,
-    fn: () => Promise<void>
-): Promise<void> {
-    const device = (wifi.device as NM.DeviceWifi | null) ?? null;
-    if (!device) throw new WifiOperationError('O adaptador Wi-Fi não está mais disponível.');
-    const release = claimDevice(device, kind, ssid);
-    try {
-        await fn();
-    } finally {
-        release();
-    }
-}
+import {guardedOp, type WifiOp} from './wifiOps';
 
 interface ApRowProps {
     snap: ApSnapshot;

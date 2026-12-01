@@ -68,7 +68,7 @@ describe('ShellState unlock', () => {
         let held = true;
         SessionLockService.get_default = () =>
             ({
-                get isLocked() {
+                get holdsLock() {
                     return held;
                 },
             }) as SessionLockService;

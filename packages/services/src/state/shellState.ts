@@ -118,12 +118,12 @@ export default class ShellState extends GObject {
 
     /**
      * Unlock the session (hide lockscreen). Refused while the compositor lock
-     * is still held: the session lock service is the source of truth, and only
-     * its confirmed release may clear `screenlocked`.
+     * is requested or held: the session lock service is the source of truth,
+     * and only its confirmed release (or failure) may clear `screenlocked`.
      */
     unlock() {
-        if (SessionLockService.get_default().isLocked) {
-            logger.warn('state', 'ignoring unlock: the session lock is still held');
+        if (SessionLockService.get_default().holdsLock) {
+            logger.warn('state', 'ignoring unlock: the session lock is pending or held');
             return;
         }
         this.screenlocked = false;
