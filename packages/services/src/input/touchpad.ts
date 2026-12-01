@@ -38,6 +38,8 @@ export default class Touchpad extends Object {
         return Touchpad.instance;
     }
 
+    /** sysfs attribute of the ideapad EC toggle; overridable so tests can use a temp file. */
+    ecPath = EC_TOUCHPAD_PATH;
     #enabled = true;
     #available = false;
     #useEc = false;
@@ -159,7 +161,7 @@ export default class Touchpad extends Object {
 
     /** Probe for the ideapad EC toggle. Overridable so tests do not depend on the host. */
     hasEcToggle(): boolean {
-        return GLib.file_test(EC_TOUCHPAD_PATH, GLib.FileTest.EXISTS);
+        return GLib.file_test(this.ecPath, GLib.FileTest.EXISTS);
     }
 
     /** Contents of /proc/bus/input/devices (a procfs read, no subprocess). */
@@ -177,19 +179,19 @@ export default class Touchpad extends Object {
     }
 
     #applyEc() {
-        logger.info('touchpad', `applyEc: writing ${this.#enabled ? 1 : 0} to ${EC_TOUCHPAD_PATH}`);
+        logger.info('touchpad', `applyEc: writing ${this.#enabled ? 1 : 0} to ${this.ecPath}`);
         this.writeEcState(this.#enabled);
     }
 
     /** Write the EC toggle. Overridable so tests never touch the host's sysfs. */
     writeEcState(enabled: boolean): void {
         // sysfs rejects GLib's atomic replace (temp file + rename); write the attribute in place.
-        writeInPlace(EC_TOUCHPAD_PATH, enabled ? '1\n' : '0\n');
+        writeInPlace(this.ecPath, enabled ? '1\n' : '0\n');
     }
 
     /** Raw contents of the EC toggle. Overridable so tests do not depend on the host. */
     readEcState(): Promise<string> {
-        return readFileAsync(EC_TOUCHPAD_PATH);
+        return readFileAsync(this.ecPath);
     }
 
     /** Adopt the toggle's real state (a previous run may have left it off) without writing it back. */

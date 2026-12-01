@@ -7,11 +7,15 @@ import GLib from 'gi://GLib?version=2.0';
  * the call can be slow or blocked by another process: everything shares one main loop.
  */
 
-/** Write to an existing file (including sysfs) in place: no temp file, no atomic replace. */
+/**
+ * Overwrite an existing file (including a sysfs attribute) in place from offset 0: no temp file,
+ * no atomic replace (sysfs rejects both), no truncate (sysfs rejects ftruncate). The new text must
+ * not be shorter than the old one for a regular file; sysfs attributes replace their value.
+ */
 export function writeInPlace(path: string, text: string): void {
-    const stream = Gio.File.new_for_path(path).append_to(Gio.FileCreateFlags.NONE, null);
+    const stream = Gio.File.new_for_path(path).open_readwrite(null);
     try {
-        stream.write_all(new TextEncoder().encode(text), null);
+        stream.get_output_stream().write_all(new TextEncoder().encode(text), null);
     } finally {
         stream.close(null);
     }

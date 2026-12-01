@@ -1,3 +1,5 @@
+import Gio from 'gi://Gio?version=2.0';
+import GLib from 'gi://GLib?version=2.0';
 import {Process} from '@shade/core/process';
 import {bus} from '../../bus';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
@@ -156,6 +158,92 @@ describe('Touchpad EC toggle', () => {
             expect(touchpad.enabled).toBe(true);
             expect(ecWrites).toEqual([false, true]);
             touchpad.dispose();
+        });
+    });
+});
+
+describe('Touchpad EC toggle against a real sysfs-like file', () => {
+    // The EC attribute is a fixed sysfs file that rejects atomic replace; a temp file stands in for it.
+    const withEcFile = async (
+        initial: string,
+        body: (touchpad: Touchpad, path: string) => Promise<void>
+    ) => {
+        const directory = GLib.dir_make_tmp('shade-touchpad-test-XXXXXX');
+        const path = `${directory}/touchpad`;
+        GLib.file_set_contents(path, new TextEncoder().encode(initial));
+        const saved = {readDevices: Touchpad.prototype.readDevices, spawn: Process.subprocessv};
+        Touchpad.prototype.readDevices = () => '';
+        Process.subprocessv = () => {
+            throw new Error('the EC path must not spawn a grabber');
+        };
+        try {
+            const touchpad = new Touchpad();
+            touchpad.ecPath = path;
+            await body(touchpad, path);
+        } finally {
+            Touchpad.prototype.readDevices = saved.readDevices;
+            Process.subprocessv = saved.spawn;
+            Gio.File.new_for_path(path).delete(null);
+            Gio.File.new_for_path(directory).delete(null);
+        }
+    };
+    const contents = (path: string) => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
+    /** A real file read is a Gio async call: spin the main loop until `condition` holds. */
+    const settle = async (condition: () => boolean) => {
+        const deadline = GLib.get_monotonic_time() + 3_000_000;
+        while (!condition() && GLib.get_monotonic_time() < deadline) {
+            const {promise, resolve} = Promise.withResolvers<void>();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            await promise;
+        }
+    };
+
+    it.async(
+        'toggles by rewriting the attribute in place, leaving no temp files behind',
+        async () => {
+            await withEcFile('1\n', async (touchpad, path) => {
+                touchpad.init();
+                await flush();
+                expect(touchpad.available).toBe(true);
+                touchpad.enabled = false;
+                expect(contents(path)).toBe('0\n');
+                touchpad.toggle();
+                expect(contents(path)).toBe('1\n');
+                const entries: string[] = [];
+                const dir = Gio.File.new_for_path(path).get_parent()!;
+                const iterator = dir.enumerate_children('standard::name', 0, null);
+                for (let info = iterator.next_file(null); info; info = iterator.next_file(null))
+                    entries.push(info.get_name());
+                expect(entries).toEqual(['touchpad']);
+                touchpad.dispose();
+            });
+        }
+    );
+
+    it.async(
+        'adopts an off state from the file without writing and restores it on dispose',
+        async () => {
+            await withEcFile('0\n', async (touchpad, path) => {
+                touchpad.init();
+                await settle(() => !touchpad.enabled);
+                expect(touchpad.enabled).toBe(false);
+                expect(contents(path)).toBe('0\n');
+                touchpad.dispose();
+                expect(contents(path)).toBe('1\n');
+            });
+        }
+    );
+
+    it.async('is unavailable when the attribute file is absent', async () => {
+        await withEcFile('1\n', async (touchpad) => {
+            touchpad.ecPath = '/nonexistent/shade-touchpad';
+            touchpad.init();
+            expect(touchpad.available).toBe(false);
+            touchpad.enabled = false;
+            expect(touchpad.enabled).toBe(true);
         });
     });
 });

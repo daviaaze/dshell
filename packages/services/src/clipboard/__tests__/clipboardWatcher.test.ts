@@ -11,10 +11,13 @@ shift
 printf '%s' 'clipboard sample' | "$@"
 `;
 
+type Until = 'captured' | 'image' | 'quiet' | 'restarted';
+
+/** Startup of the fake wl-paste chain takes tens of ms under load, so wait on state, not a timer. */
 async function capture(
     types: string,
     state: string,
-    duration = 80
+    until: Until = 'captured'
 ): Promise<{captured: string[]; starts: number}> {
     const directory = GLib.dir_make_tmp('shade-clipboard-watcher-test-XXXXXX');
     const executable = Gio.File.new_for_path(`${directory}/wl-paste`);
@@ -42,15 +45,30 @@ async function capture(
         startClipboardWatcher((type, bytes, mime) =>
             captured.push(`${type}:${mime}:${new TextDecoder().decode(bytes)}`)
         );
-        const {promise, resolve} = Promise.withResolvers<void>();
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration, () => {
-            resolve();
-            return GLib.SOURCE_REMOVE;
-        });
-        await promise;
+        const countStarts = () => {
+            if (!counter.query_exists(null)) return 0;
+            const [, text] = counter.load_contents(null);
+            return new TextDecoder().decode(text).trim().split('\n').length;
+        };
+        const sleep = (ms: number) => {
+            const {promise, resolve} = Promise.withResolvers<void>();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            return promise;
+        };
+        const deadline = GLib.get_monotonic_time() + 8_000_000;
+        const done = () => {
+            if (until === 'captured') return captured.length > 0;
+            if (until === 'image') return captured.some((entry) => entry.startsWith('image:'));
+            return countStarts() > (until === 'restarted' ? 2 : 1);
+        };
+        while (!done() && GLib.get_monotonic_time() < deadline) await sleep(20);
+        // A negative case must also give the pipeline time to (not) deliver.
+        if (until === 'quiet') await sleep(500);
         stopClipboardWatcher();
-        const [, contents] = counter.load_contents(null);
-        return {captured, starts: new TextDecoder().decode(contents).trim().split('\n').length};
+        return {captured, starts: countStarts()};
     } finally {
         stopClipboardWatcher();
         for (const [index, name] of environment.entries()) {
@@ -73,7 +91,7 @@ describe('clipboard watcher privacy', () => {
         const previous = GLib.getenv('CLIPBOARD_TYPE');
         GLib.setenv('CLIPBOARD_TYPE', 'image/x-custom', true);
         try {
-            const result = await capture('image/x-custom\nimage/png', 'data');
+            const result = await capture('image/x-custom\nimage/png', 'data', 'image');
             expect(result.captured).toContain('image:image/x-custom:clipboard sample');
         } finally {
             if (previous === null) GLib.unsetenv('CLIPBOARD_TYPE');
@@ -87,20 +105,20 @@ describe('clipboard watcher privacy', () => {
             'application/x-kde-passwordManagerHint',
             'application/x-keepassxc-clipboard-secret',
         ]) {
-            const result = await capture(`text/plain\n${hint}`, 'data');
+            const result = await capture(`text/plain\n${hint}`, 'data', 'quiet');
             expect(result.captured.length).toBe(0);
         }
     });
 
     it.async('sensitive, nil and clear clipboard states never reach history', async () => {
         for (const state of ['sensitive', 'nil', 'clear']) {
-            const result = await capture('text/plain', state);
+            const result = await capture('text/plain', state, 'quiet');
             expect(result.captured.length).toBe(0);
         }
     });
 
     it.async('an exited watcher is restarted instead of silently stopping', async () => {
-        const result = await capture('text/plain', 'data', 400);
+        const result = await capture('text/plain', 'data', 'restarted');
         expect(result.starts).toBeGreaterThan(2);
     });
 });
