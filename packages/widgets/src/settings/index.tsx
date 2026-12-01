@@ -460,7 +460,10 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
             }
         }
     };
-    sidebar.connect('row-selected', (_list, row) => activateSection(row));
+    // A signal for the row that is already current must not override the page just chosen.
+    sidebar.connect('row-selected', (_list, row) => {
+        if (row !== sidebarRows.get(lastSection)) activateSection(row);
+    });
     sidebar.connect('row-activated', (_list, row) => activateSection(row));
     const showSearch = () => {
         view = {kind: 'search'};

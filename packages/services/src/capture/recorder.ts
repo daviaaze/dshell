@@ -248,7 +248,14 @@ export class Recorder {
 
         logger.info('screenshot', `${name} exited after ${durationStr} (${durationMs}ms)`);
 
-        if (success) {
+        if (
+            success &&
+            this.#state === 'stopping' &&
+            !GLib.file_test(this.#file, GLib.FileTest.EXISTS)
+        ) {
+            // Stopped before the recorder created its file: a cancelled start, not a failure.
+            publishCapture({state: 'idle'});
+        } else if (success) {
             try {
                 requireCaptureFile(this.#file);
                 publishCapture({state: 'result', kind: 'recording', path: this.#file});

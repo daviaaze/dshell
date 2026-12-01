@@ -350,7 +350,15 @@ export default class Hypridle extends GObject {
     #killStray(): Promise<void> {
         this.#killQueue = this.#killQueue.then(async () => {
             try {
-                await Process.execAsyncv(['pkill', '-x', 'hypridle'], true);
+                // Only this shell's instance (matched on its config path), never another session's.
+                await Process.execAsyncv(
+                    [
+                        'pkill',
+                        '-f',
+                        `^hypridle -c ${GLib.regex_escape_string(HYPRIDLE_CONFIG_PATH, -1)}$`,
+                    ],
+                    true
+                );
             } catch (e) {
                 logger.debug('hypridle', 'pkill skipped (hypridle not running):', e);
             }
