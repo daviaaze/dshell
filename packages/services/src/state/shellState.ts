@@ -5,6 +5,7 @@ import ServiceRegistry from '@shade/core/serviceRegistry';
 import {Object as GObject, property, register} from 'gnim/gobject';
 import {bus} from '../bus';
 import {getHyprland} from '../hyprland';
+import SessionLockService from '../session/sessionLockService';
 import type WindowManager from './windowManager';
 
 @register
@@ -77,19 +78,27 @@ export default class ShellState extends GObject {
         this.#screenlocked = v;
         this.notify('screenlocked');
         if (v) {
-            this.closeAll();
+            this.closePanels();
             bus.emit('shell:lockscreen');
         }
     }
 
     toggleLauncher() {
         this.launcherQuery = '';
-        this.launcherOpen = !this.#launcherOpen;
+        if (this.#launcherOpen) this.closeLauncher();
+        else this.#showLauncher();
+    }
+
+    /** Open the launcher exclusively: no other panel stays up beside it. */
+    #showLauncher() {
+        this.closeQuickSettings();
+        this.closeNotifications();
+        this.launcherOpen = true;
     }
 
     openClipboard() {
         this.launcherQuery = '>';
-        this.launcherOpen = true;
+        this.#showLauncher();
     }
 
     toggleClipboard() {
@@ -98,7 +107,7 @@ export default class ShellState extends GObject {
             this.launcherOpen = false;
         } else {
             this.launcherQuery = '>';
-            this.launcherOpen = true;
+            this.#showLauncher();
         }
     }
 
@@ -107,8 +116,16 @@ export default class ShellState extends GObject {
         this.screenlocked = true;
     }
 
-    /** Unlock the session (hide lockscreen). */
+    /**
+     * Unlock the session (hide lockscreen). Refused while the compositor lock
+     * is still held: the session lock service is the source of truth, and only
+     * its confirmed release may clear `screenlocked`.
+     */
     unlock() {
+        if (SessionLockService.get_default().isLocked) {
+            logger.warn('state', 'ignoring unlock: the session lock is still held');
+            return;
+        }
         this.screenlocked = false;
     }
 
@@ -126,7 +143,13 @@ export default class ShellState extends GObject {
     }
 
     toggleQuickSettings() {
-        this.qsOpen = !this.#qsOpen;
+        if (this.#qsOpen) {
+            this.closeQuickSettings();
+            return;
+        }
+        this.closeLauncher();
+        this.closeNotifications();
+        this.qsOpen = true;
     }
 
     openNotifications() {
@@ -162,12 +185,26 @@ export default class ShellState extends GObject {
         this.#onHideWindowSwitcher?.();
     }
 
-    /** Close every transient surface idempotently (used by UI test harness). */
-    closeAll() {
+    /** Close every transient panel idempotently, including the screenshot overlay. */
+    closePanels() {
         this.closeLauncher();
         this.closeQuickSettings();
         this.closeNotifications();
         this.hideWindowSwitcher();
+        const registry = ServiceRegistry.get_default();
+        // Screenshot depends on ShellState, so it is looked up at call time.
+        if (registry.has('Screenshot')) {
+            registry.resolve<{hideOverlay(): void}>('Screenshot').hideOverlay();
+        }
+    }
+
+    /** Close every transient surface and the settings window (UI test harness). */
+    closeAll() {
+        this.closePanels();
+        const registry = ServiceRegistry.get_default();
+        if (registry.has('WindowManager')) {
+            registry.resolve<WindowManager>('WindowManager').settings?.close();
+        }
     }
 
     /** Subscribe to command events from widgets. Called once at boot. */
@@ -240,4 +277,8 @@ export default class ShellState extends GObject {
     }
 }
 
-defineService({name: 'ShellState', service: ShellState.get_default()});
+defineService({
+    name: 'ShellState',
+    service: ShellState.get_default(),
+    dependsOn: ['WindowManager'],
+});

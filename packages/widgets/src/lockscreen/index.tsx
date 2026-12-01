@@ -44,7 +44,9 @@ const createLocks = (onUnlock: () => void) => {
     onCleanup(cleanup);
 
     const successId = GObject.signal_connect(authSession, 'success', () => {
-        if (disposed || !lockService.isLocked) return;
+        if (disposed) return;
+        // Nothing to release yet (lock pending/stalled/failed): re-arm auth to retry.
+        if (!lockService.isLocked) return authSession.reset();
         cleanup();
         // Tear down GTK surfaces while their native session still exists.
         // Shutdown takes this same disposal path, but never calls unlock().
@@ -181,6 +183,9 @@ export const LockScreen = () => {
     const screenlocked = bind(ShellState.get_default(), 'screenlocked');
     const syncLock = () => {
         if (!screenlocked()) {
+            // While our lock windows or the compositor lock are still held the
+            // session is not unlocked: restoring windows would draw over it.
+            if (disposeLocks || SessionLockService.get_default().isLocked) return;
             const restore = hiddenWindows;
             hiddenWindows = [];
             // Restore focus only after authenticated protocol unlock, never on
@@ -191,7 +196,7 @@ export const LockScreen = () => {
             return;
         }
         if (disposeLocks) return;
-        state.closeAll();
+        state.closePanels();
         // Normal same-process GTK toplevels can retain keyboard ownership even
         // when the session-lock entry reports focused. Suspend those windows;
         // layer-shell surfaces and native lock windows have separate lifetimes.

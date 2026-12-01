@@ -4,6 +4,7 @@ import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
+import {sendNotification} from '../notifications/send';
 import {bus} from '../bus';
 import SessionLockService from '../session/sessionLockService';
 import ShellState from '../state/shellState';
@@ -225,11 +226,7 @@ export function formatDuration(ms: number): string {
 // ── Notify helper ────────────────────────────────────────────────
 
 export function notify(title: string, body: string, icon: string = 'dialog-information-symbolic') {
-    // Use execAsyncv to avoid GLib.shell_parse_argv quoting issues
-    // when title or body contain special characters.
-    Process.execAsyncv(['notify-send', '-a', 'shade-shell', '-i', icon, title, body]).catch((e) =>
-        logger.warn('screenshot', 'notify-send failed:', e)
-    );
+    sendNotification(title, body, icon);
 }
 
 // ── Post-capture pipeline ──────────────────────────────────────

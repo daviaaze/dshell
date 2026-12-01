@@ -10,6 +10,7 @@ import ShellState from '@shade/services/state/shellState';
 import WindowManager from '@shade/services/state/windowManager';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {type Accessor, bind, computed, createState} from 'gnim';
+import {TRANSPARENT_SURFACE_CSS} from '../common/surface';
 import {ControlPanel} from './controlPanel';
 import {draw} from './drawing';
 import {
@@ -397,7 +398,7 @@ function SelectionArea({
             }}
             hexpand
             vexpand
-            css={'background: transparent;'}
+            css={TRANSPARENT_SURFACE_CSS}
         />
     );
 }
@@ -525,7 +526,7 @@ export default () => {
                 Astal.WindowAnchor.RIGHT
             }
             monitor={bind(hyprland, 'focused-monitor').as(monitorIndexFromHyprland)}
-            css={'background: transparent;'}
+            css={TRANSPARENT_SURFACE_CSS}
         >
             <Gtk.Overlay>
                 {/* Main child: the frozen stage (must be first, no slot). */}

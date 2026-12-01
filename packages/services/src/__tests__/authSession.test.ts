@@ -92,22 +92,25 @@ function delay(ms: number): Promise<void> {
 }
 
 describe('AuthSession', () => {
-    it.async('does not consume a password or complete authentication before the session starts', async () => {
-        const worker = new FakePasswordWorker();
-        const session = new AuthSession({
-            passwordWorker: worker.start,
-            fingerprint: new FakeFingerprint() as unknown as FingerprintAuth,
-        });
-        let successes = 0;
-        GObject.signal_connect(session, 'success', () => successes++);
-        expect(session.submitPassword('early-secret')).toBe(false);
-        expect(worker.attempts.length).toBe(0);
-        await session.start();
-        expect(session.submitPassword('current-secret')).toBe(true);
-        worker.attempts[0].complete(true);
-        expect(successes).toBe(1);
-        session.cancel();
-    });
+    it.async(
+        'does not consume a password or complete authentication before the session starts',
+        async () => {
+            const worker = new FakePasswordWorker();
+            const session = new AuthSession({
+                passwordWorker: worker.start,
+                fingerprint: new FakeFingerprint() as unknown as FingerprintAuth,
+            });
+            let successes = 0;
+            GObject.signal_connect(session, 'success', () => successes++);
+            expect(session.submitPassword('early-secret')).toBe(false);
+            expect(worker.attempts.length).toBe(0);
+            await session.start();
+            expect(session.submitPassword('current-secret')).toBe(true);
+            worker.attempts[0].complete(true);
+            expect(successes).toBe(1);
+            session.cancel();
+        }
+    );
 
     it.async('retires a hung helper and allows the next correct password', async () => {
         const worker = new FakePasswordWorker();
@@ -186,23 +189,26 @@ describe('AuthSession', () => {
         expect(successes).toBe(0);
     });
 
-    it.async('keeps password authentication available when fingerprint initialization fails', async () => {
-        const worker = new FakePasswordWorker();
-        const fingerprint = new FakeFingerprint({
-            initialize: () => Promise.reject(new Error('fprintd unavailable')),
-        });
-        const session = makeSession(worker, fingerprint);
-        let successes = 0;
-        GObject.signal_connect(session, 'success', () => successes++);
+    it.async(
+        'keeps password authentication available when fingerprint initialization fails',
+        async () => {
+            const worker = new FakePasswordWorker();
+            const fingerprint = new FakeFingerprint({
+                initialize: () => Promise.reject(new Error('fprintd unavailable')),
+            });
+            const session = makeSession(worker, fingerprint);
+            let successes = 0;
+            GObject.signal_connect(session, 'success', () => successes++);
 
-        await session.start();
-        session.submitPassword('valid-secret');
-        worker.attempts[0]?.complete(true);
+            await session.start();
+            session.submitPassword('valid-secret');
+            worker.attempts[0]?.complete(true);
 
-        expect(worker.attempts.length).toBe(1);
-        expect(successes).toBe(1);
-        session.cancel();
-    });
+            expect(worker.attempts.length).toBe(1);
+            expect(successes).toBe(1);
+            session.cancel();
+        }
+    );
 
     it.async('does not start fingerprint verification after the session is cancelled', async () => {
         const worker = new FakePasswordWorker();
@@ -267,6 +273,29 @@ describe('AuthSession', () => {
         second.cancel();
     });
 
+    it.async('can be re-armed after a success the caller could not act on', async () => {
+        const worker = new FakePasswordWorker();
+        const session = makeSession(worker);
+        let successes = 0;
+        GObject.signal_connect(session, 'success', () => {
+            successes++;
+            if (successes === 1) session.reset();
+        });
+
+        session.submitPassword('first');
+        worker.attempts[0].complete(true);
+        expect(successes).toBe(1);
+        // Not usable until restarted, then accepts a fresh attempt.
+        expect(session.submitPassword('too-early')).toBe(false);
+        await session.start();
+        expect(session.submitPassword('second')).toBe(true);
+        worker.attempts[1].complete(true);
+        expect(successes).toBe(2);
+        session.cancel();
+        // A disposed session never re-arms.
+        session.reset();
+        expect(session.submitPassword('after-cancel')).toBe(false);
+    });
 });
 
 await run(import.meta.url);

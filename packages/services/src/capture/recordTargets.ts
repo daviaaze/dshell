@@ -9,6 +9,7 @@ import {
 } from '../hyprland';
 import type {BoundaryGeometry, ScreenshotHandle} from './types';
 import {slurpAreaRecording, useSlurpForSelection} from './captureFlow';
+import {toGrimGeometry} from './geometry';
 import {captureBlocked, notify} from './utils';
 
 const ICON_ERROR = 'dialog-error-symbolic';
@@ -97,7 +98,7 @@ export function recordWindowByAddress(ss: ScreenshotHandle, address: string) {
         return;
     }
     const geometry = clientGeometry(target);
-    logger.debug('screenshot', `window geometry: ${toLog(geometry)}`);
+    logger.debug('screenshot', `window geometry: ${toGrimGeometry(geometry)}`);
     ss.startRecording({geometry});
     bus.emit('capture:record:window');
 }
@@ -131,11 +132,7 @@ export function recordWindow(ss: ScreenshotHandle) {
         return;
     }
     const geometry = clientGeometry(target);
-    logger.debug('screenshot', `window geometry: ${toLog(geometry)}`);
+    logger.debug('screenshot', `window geometry: ${toGrimGeometry(geometry)}`);
     ss.startRecording({geometry});
     bus.emit('capture:record:window');
-}
-
-function toLog(g: BoundaryGeometry): string {
-    return `${g.x},${g.y} ${g.width}x${g.height}`;
 }

@@ -8,9 +8,9 @@ export default (): QuickButton => {
     const touchpad = Touchpad.get_default();
 
     return {
-        visible: bind(touchpad, 'available'),
         widget: (
             <QuickControlButton
+                visible={bind(touchpad, 'available')}
                 intent="toggle"
                 active={bind(touchpad, 'enabled')}
                 icon={bind(touchpad, 'enabled').as((enabled) =>

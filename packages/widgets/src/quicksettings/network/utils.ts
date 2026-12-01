@@ -208,10 +208,14 @@ export function snapshotNMAccessPoint(ap: NM.AccessPoint): ApSnapshot {
     let strength = 0;
     try {
         objectPath = ap.get_path() ?? '';
-    } catch {}
+    } catch (cause) {
+        logger.warn('network', 'Failed to read access point path:', cause);
+    }
     try {
         strength = ap.strength ?? 0;
-    } catch {}
+    } catch (cause) {
+        logger.warn('network', 'Failed to read access point strength:', cause);
+    }
 
     return {
         objectPath,

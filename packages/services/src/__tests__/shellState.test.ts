@@ -1,3 +1,4 @@
+import SessionLockService from '../session/sessionLockService';
 import ShellState from '../state/shellState';
 import {describe, expect, it, run} from './test-runner';
 
@@ -38,6 +39,51 @@ describe('ShellState transient surfaces', () => {
         state.openNotifications();
         expect(state.notificationsOpen).toBe(true);
         state.closeAll();
+    });
+
+    it('keeps launcher, quick settings and notifications mutually exclusive when toggled', () => {
+        const state = reset();
+        state.toggleLauncher();
+        expect(state.launcherOpen).toBe(true);
+        state.toggleQuickSettings();
+        expect(state.qsOpen).toBe(true);
+        expect(state.launcherOpen).toBe(false);
+        state.toggleLauncher();
+        expect(state.launcherOpen).toBe(true);
+        expect(state.qsOpen).toBe(false);
+        state.openNotifications();
+        state.toggleClipboard();
+        expect(state.launcherOpen).toBe(true);
+        expect(state.notificationsOpen).toBe(false);
+        state.toggleQuickSettings();
+        state.toggleQuickSettings();
+        expect(state.qsOpen).toBe(false);
+        state.closeAll();
+    });
+});
+
+describe('ShellState unlock', () => {
+    it('stays locked while the session lock is still held and unlocks once it is released', () => {
+        const original = SessionLockService.get_default;
+        let held = true;
+        SessionLockService.get_default = () =>
+            ({
+                get isLocked() {
+                    return held;
+                },
+            }) as SessionLockService;
+        try {
+            const state = reset();
+            state.lock();
+            state.unlock();
+            expect(state.screenlocked).toBe(true);
+            held = false;
+            state.unlock();
+            expect(state.screenlocked).toBe(false);
+        } finally {
+            SessionLockService.get_default = original;
+            ShellState.get_default().screenlocked = false;
+        }
     });
 });
 

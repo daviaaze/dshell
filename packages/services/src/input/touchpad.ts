@@ -1,5 +1,8 @@
 import Gio from 'gi://Gio?version=2.0';
+import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
+import {readFileAsync} from '@shade/core/file';
+import {writeInPlace} from '@shade/core/gio';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
 import {Object, property, register, signal} from 'gnim/gobject';
@@ -42,6 +45,8 @@ export default class Touchpad extends Object {
     #process: Process | null = null;
     #initialized = false;
     #busSubscriptions: (() => void)[] = [];
+    /** Bumped on every user toggle and on dispose, so a late EC state read cannot overwrite either. */
+    #epoch = 0;
 
     // ── OSD state (owned here so osd/bar/quicksettings share one source) ──
 
@@ -59,7 +64,12 @@ export default class Touchpad extends Object {
     }
 
     set enabled(v: boolean) {
+        if (!this.#available) {
+            logger.warn('touchpad', 'ignoring toggle: no touchpad available');
+            return;
+        }
         if (this.#enabled === v) return;
+        this.#epoch++;
         const previous = this.#enabled;
         this.#enabled = v;
         try {
@@ -105,33 +115,31 @@ export default class Touchpad extends Object {
             logger.info('touchpad', 'no touchpad detected, skipping init');
             return;
         }
-        try {
-            this.#apply();
-        } catch (error) {
-            logger.error('touchpad', 'could not apply initial touchpad state:', error);
-        }
+        // The grabber starts released; only the EC keeps state across runs, so only it needs reading.
+        if (this.#useEc) void this.#adoptEcState();
         const mode = this.#useEc ? 'EC hardware toggle' : 'EVIOCGRAB fallback';
-        logger.info('touchpad', `initialized, mode=${mode}, enabled=${this.#enabled}`);
+        logger.info('touchpad', `initialized, mode=${mode}`);
 
         // Listen for toggle commands from widgets via the bus
         this.#busSubscriptions.push(bus.on('input:touchpad:toggle', () => this.toggle()));
     }
 
     #detectDevice() {
+        this.#available = false;
+        this.#useEc = false;
+        this.#eventPath = null;
         // Prefer EC hardware toggle (ideapad_laptop touchpad_ctrl_via_ec=1)
-        try {
-            Process.exec(`test -f ${EC_TOUCHPAD_PATH}`);
+        if (this.hasEcToggle()) {
             logger.info('touchpad', 'EC touchpad file found');
             this.#useEc = true;
             this.#available = true;
             return;
-        } catch (e) {
-            logger.warn('touchpad', 'EC detection failed:', e);
         }
+        logger.info('touchpad', 'no EC touchpad file');
 
         // Fall back to EVIOCGRAB via /proc/bus/input/devices
         try {
-            const out = Process.exec('cat /proc/bus/input/devices');
+            const out = this.readDevices();
             if (!out) return;
 
             const blocks = out.split('\n\n');
@@ -149,6 +157,17 @@ export default class Touchpad extends Object {
         }
     }
 
+    /** Probe for the ideapad EC toggle. Overridable so tests do not depend on the host. */
+    hasEcToggle(): boolean {
+        return GLib.file_test(EC_TOUCHPAD_PATH, GLib.FileTest.EXISTS);
+    }
+
+    /** Contents of /proc/bus/input/devices (a procfs read, no subprocess). */
+    readDevices(): string {
+        const [, bytes] = GLib.file_get_contents('/proc/bus/input/devices');
+        return new TextDecoder().decode(bytes);
+    }
+
     #apply() {
         if (this.#useEc) {
             this.#applyEc();
@@ -158,11 +177,36 @@ export default class Touchpad extends Object {
     }
 
     #applyEc() {
-        const value = this.#enabled ? '1' : '0';
-        logger.info('touchpad', `applyEc: writing ${value} to ${EC_TOUCHPAD_PATH}`);
-        // Sysfs files need direct write via /bin/sh -c, not GLib atomic file IO.
-        Process.exec(`/bin/sh -c 'echo ${value} > ${EC_TOUCHPAD_PATH}'`);
-        logger.info('touchpad', `applyEc: wrote ${value}`);
+        logger.info('touchpad', `applyEc: writing ${this.#enabled ? 1 : 0} to ${EC_TOUCHPAD_PATH}`);
+        this.writeEcState(this.#enabled);
+    }
+
+    /** Write the EC toggle. Overridable so tests never touch the host's sysfs. */
+    writeEcState(enabled: boolean): void {
+        // sysfs rejects GLib's atomic replace (temp file + rename); write the attribute in place.
+        writeInPlace(EC_TOUCHPAD_PATH, enabled ? '1\n' : '0\n');
+    }
+
+    /** Raw contents of the EC toggle. Overridable so tests do not depend on the host. */
+    readEcState(): Promise<string> {
+        return readFileAsync(EC_TOUCHPAD_PATH);
+    }
+
+    /** Adopt the toggle's real state (a previous run may have left it off) without writing it back. */
+    async #adoptEcState() {
+        const epoch = this.#epoch;
+        try {
+            const raw = (await this.readEcState()).trim();
+            if (epoch !== this.#epoch) return;
+            if (raw !== '0' && raw !== '1')
+                throw new Error(`unexpected value ${JSON.stringify(raw)}`);
+            const enabled = raw === '1';
+            if (enabled === this.#enabled) return;
+            this.#enabled = enabled;
+            this.notify('enabled');
+        } catch (error) {
+            logger.warn('touchpad', 'could not read EC touchpad state, assuming enabled:', error);
+        }
     }
 
     #applyGrab() {
@@ -220,8 +264,18 @@ export default class Touchpad extends Object {
         for (const unsubscribe of this.#busSubscriptions) unsubscribe();
         this.#busSubscriptions = [];
         this.#initialized = false;
+        this.#epoch++;
         this.#stopProcess();
-        if (!this.#enabled && !this.#useEc) {
+        // Never leave the hardware toggle off once nothing is left to turn it back on (this also
+        // covers a toggle that was off before init's state read finished).
+        if (this.#useEc) {
+            try {
+                this.writeEcState(true);
+            } catch (error) {
+                logger.error('touchpad', 'could not re-enable the EC touchpad:', error);
+            }
+        }
+        if (!this.#enabled) {
             this.#enabled = true;
             this.notify('enabled');
         }
@@ -229,4 +283,4 @@ export default class Touchpad extends Object {
     }
 }
 
-defineService({name: 'Touchpad', service: Touchpad.get_default(), critical: false});
+defineService({name: 'Touchpad', service: Touchpad.get_default()});

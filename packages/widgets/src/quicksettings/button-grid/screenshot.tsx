@@ -2,6 +2,7 @@ import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
 import Screenshot from '@shade/services/capture/screenshot';
 import {getScreenCaptureSettings} from '@shade/services/settings/screenCapture';
+import logger from '@shade/core/logger';
 import {bind} from 'gnim';
 import {LinkedBox} from '../../common/linkedBox';
 import {QuickControlButton} from '../../common/quickControlButton';
@@ -97,14 +98,17 @@ function VirtualMonitorButton({
     return (
         <Gtk.Button
             onClicked={() => {
-                if (screenshot.virtualMonitors.length > 0) {
-                    void screenshot.removeVirtualMonitors();
-                } else {
-                    void screenshot.createVirtualMonitor(
-                        captureSettings.virtualMonitorResolution(),
-                        captureSettings.virtualMonitorFps()
-                    );
-                }
+                const action =
+                    screenshot.virtualMonitors.length > 0
+                        ? screenshot.removeVirtualMonitors()
+                        : screenshot.createVirtualMonitor(
+                              captureSettings.virtualMonitorResolution(),
+                              captureSettings.virtualMonitorFps()
+                          );
+                // The label binds to the service's virtualMonitorActive, so a failed action leaves it unchanged.
+                action.catch((cause) =>
+                    logger.warn('screenshot', 'Virtual monitor action failed:', cause)
+                );
             }}
         >
             <Adw.ButtonContent

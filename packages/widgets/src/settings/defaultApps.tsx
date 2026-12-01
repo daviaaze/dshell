@@ -219,20 +219,29 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
     group.add(row as unknown as Gtk.Widget);
     group.add(details as unknown as Gtk.Widget);
 
-    let snapshot = loadCategory(category);
+    // Reading every registered audio/video/image type is slow; rows appear first, data follows in idle time.
+    let snapshot: CategorySnapshot = {model: buildDefaultAppFamilyModel([]), discoveryError: null};
+    let loaded = false;
     let lastWrite: DefaultAppWriteResult | null = null;
     let reconciling = true;
     let selectionOffset = 0;
     let pendingWrite = 0;
+    let pendingLoad = 0;
     row.connect('destroy', () => {
         if (pendingWrite) GLib.Source.remove(pendingWrite);
         pendingWrite = 0;
+        if (pendingLoad) GLib.Source.remove(pendingLoad);
+        pendingLoad = 0;
     });
 
     const refreshDetailRows = () =>
         renderCategoryDetails(detailBox, details, categoryDetailLines(snapshot, lastWrite));
 
     const describe = () => {
+        if (!loaded) {
+            row.subtitle = 'Carregando…';
+            return;
+        }
         const description = snapshot.discoveryError
             ? `Não foi possível ler os formatos registrados: ${snapshot.discoveryError}`
             : stateDescription(category, snapshot.model);
@@ -254,7 +263,9 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
             // Native ComboRow auto-selects index zero and rejects an invalid
             // selection on a populated model. This row never represents an app.
             let placeholder: string;
-            if (snapshot.discoveryError || snapshot.model.defaults.kind === 'unread') {
+            if (!loaded) {
+                placeholder = 'Carregando…';
+            } else if (snapshot.discoveryError || snapshot.model.defaults.kind === 'unread') {
                 placeholder = 'Indisponíveis';
             } else if (snapshot.model.defaults.kind === 'mixed') {
                 placeholder = 'Variados';
@@ -266,7 +277,7 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
         snapshot.model.choices.forEach((choice) => model.append(selectableAppLabel(choice.app)));
         row.model = model;
         row.selected = selectedIndex < 0 ? 0 : selectedIndex;
-        row.sensitive = canChangeAnySupportedType(snapshot.model);
+        row.sensitive = loaded && canChangeAnySupportedType(snapshot.model);
         reconciling = false;
         describe();
         refreshDetailRows();
@@ -303,6 +314,13 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
 
     // Install the model before its confirmed app index or explicit non-app status.
     reconcileSelection();
+    pendingLoad = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+        pendingLoad = 0;
+        snapshot = loadCategory(category);
+        loaded = true;
+        reconcileSelection();
+        return GLib.SOURCE_REMOVE;
+    });
 }
 
 export default () => {

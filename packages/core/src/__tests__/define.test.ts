@@ -86,6 +86,37 @@ describe('defineService', () => {
         expect(reached).toBe(true);
     });
 
+    it('a throwing initArgs factory fails only that service', () => {
+        resetDefineRegistry();
+        let reached = false;
+        defineService({
+            name: 'badArgs',
+            service: {init: () => {}},
+            initArgs: () => {
+                throw new Error('bad factory');
+            },
+        });
+        defineService({name: 'fine', service: {init: () => (reached = true)}});
+        const registry = new ServiceRegistry();
+        expect(initServices(fakeCtx(registry))).toBe(false);
+        expect(reached).toBe(true);
+        expect(registry.failedServices.map((f) => f.name)).toEqual(['badArgs']);
+    });
+
+    it('unregistered dependsOn marks the dependent failed and skips its init', () => {
+        resetDefineRegistry();
+        let initialized = false;
+        defineService({
+            name: 'orphan',
+            service: {init: () => (initialized = true)},
+            dependsOn: ['ghost'],
+        });
+        const registry = new ServiceRegistry();
+        expect(initServices(fakeCtx(registry))).toBe(false);
+        expect(initialized).toBe(false);
+        expect(registry.failedServices.map((f) => f.name)).toEqual(['orphan']);
+    });
+
     it('initArgs factory receives the AppContext', () => {
         resetDefineRegistry();
         let seen: AppContext | null = null;

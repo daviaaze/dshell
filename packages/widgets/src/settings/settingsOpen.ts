@@ -22,14 +22,13 @@ function disposeCurrentSettings() {
 
 /**
  * Open the settings window, or focus the existing one and navigate to `destination` if given.
- *
- * Extracted from the widget barrel to eliminate the tray → barrel
- * circular dependency (tray.tsx → widget/index.tsx → quicksettings/ → tray).
+ * Lives apart from the widget bootstrap so callers (tray, quick settings) can open Settings
+ * without importing the widget registry.
  */
 export function openSettings(destination?: SettingsDestination): void {
     const state = ShellState.get_default();
     if (state.screenlocked) return;
-    state.closeAll();
+    state.closePanels();
 
     const wm = WindowManager.get_default();
     const existing = wm.settings;

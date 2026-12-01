@@ -69,6 +69,7 @@ export default class Screenshot extends Object {
             this.notify('recording');
             this.notify('recording-elapsed');
         },
+        notifyElapsed: () => this.notify('recording-elapsed'),
     });
 
     #stage = new Stage(() => this.notify('stage-texture'));
@@ -154,7 +155,11 @@ export default class Screenshot extends Object {
 
     set overlayOpen(v: boolean) {
         if (v) {
-            if (captureBlocked() || this.#overlayOpen || this.#overlayPending) return;
+            if (captureBlocked() || this.recording || this.#overlayOpen || this.#overlayPending) {
+                // A rejected open must not leave the quick flag armed for a later overlay.
+                if (!this.#overlayOpen && !this.#overlayPending) this.overlayQuick = false;
+                return;
+            }
             this.#overlayPending = true;
             void this.#openOverlay(++this.#overlayGeneration);
             return;
@@ -173,11 +178,13 @@ export default class Screenshot extends Object {
         const captured = await this.#stage.capture();
         if (generation !== this.#overlayGeneration) return;
         this.#overlayPending = false;
-        if (captureBlocked()) {
+        if (captureBlocked() || this.recording) {
             this.#stage.cleanup();
+            this.overlayQuick = false;
             return;
         }
         if (!captured) {
+            this.overlayQuick = false;
             this.#setCapture({
                 state: 'error',
                 message: 'Could not capture the screen for selection.',
@@ -270,10 +277,15 @@ export default class Screenshot extends Object {
 
     // ── Capture flows ──────────────────────────────────────────────────
 
+    /** True while a new capture must be refused: locked session, recording, or one already in flight. */
+    #captureInFlight(): boolean {
+        return captureBlocked() || this.recording || this.#captureBusy;
+    }
+
     /** Fullscreen grim capture (button/CLI path); area delegates to the
      *  configured engine (slurp subprocess or the in-shell overlay). */
     screenshot(fullscreen: boolean) {
-        if (captureBlocked()) return;
+        if (this.#captureInFlight()) return;
         if (!fullscreen) {
             if (useSlurpForSelection()) {
                 this.#setCapture({state: 'busy', kind: 'screenshot'});
@@ -296,7 +308,6 @@ export default class Screenshot extends Object {
      * Screenshots crop the frozen stage; recordings start after close.
      */
     confirmArea(geometry: BoundaryGeometry) {
-        if (captureBlocked()) return;
         confirmAreaFlow(this, geometry);
     }
 
@@ -308,7 +319,7 @@ export default class Screenshot extends Object {
         target: 'fullscreen' | 'area' | 'window' | 'monitor',
         geometry: BoundaryGeometry | null
     ) {
-        if (captureBlocked()) return;
+        if (this.#captureInFlight()) return;
         if (this.#selectedMode === 'screenshot') {
             this.captureFromStage(geometry);
         } else {
@@ -317,10 +328,15 @@ export default class Screenshot extends Object {
     }
 
     async captureFromStage(geometry: BoundaryGeometry | null) {
-        if (captureBlocked()) return;
+        if (this.#captureInFlight()) return;
         this.#setCapture({state: 'busy', kind: 'screenshot'});
         const ok = await this.#stage.captureCrop(geometry);
-        if (ok) this.overlayOpen = false;
+        if (ok) {
+            this.overlayOpen = false;
+        } else if (this.#captureBusy) {
+            // captureCrop refused (session locked) without publishing a result.
+            this.#setCapture({state: 'idle'});
+        }
     }
 
     // ── Recording ──────────────────────────────────────────────────────

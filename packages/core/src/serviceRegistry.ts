@@ -23,8 +23,6 @@ export interface ServiceRegistration {
     order?: number;
     /** Init arguments forwarded to service.init(). */
     initArgs?: unknown[];
-    /** Whether a failure here is fatal. Default false. */
-    critical?: boolean;
 }
 
 /**
@@ -53,6 +51,8 @@ export default class ServiceRegistry {
 
     #registrations: ServiceRegistration[] = [];
     #initialized = false;
+    /** Services that failed to set up or init during the last initAll(). */
+    failedServices: {name: string; error: unknown}[] = [];
 
     /** Register one or more services. Idempotent for the same name. */
     register(...regs: ServiceRegistration[]) {
@@ -88,6 +88,13 @@ export default class ServiceRegistry {
         this.disposeAll();
     }
 
+    /** Record a service whose setup failed before init (it will not be initialized). */
+    markFailed(name: string, error: unknown) {
+        if (!this.failedServices.some((f) => f.name === name)) {
+            this.failedServices.push({name, error});
+        }
+    }
+
     /** Initialize all registered services in dependency/order sequence. */
     initAll(): boolean {
         if (this.#initialized) {
@@ -96,43 +103,36 @@ export default class ServiceRegistry {
         }
         this.#initialized = true;
 
-        const sorted = this.#topologicalSort();
-        let allOk = true;
+        const {sorted, errors} = this.#topologicalSort();
+        for (const [name, error] of errors) {
+            logger.error('serviceRegistry', `${name} cannot start:`, error);
+            this.markFailed(name, error);
+        }
 
         for (const reg of sorted) {
             const label = reg.name;
+            if (this.failedServices.some((f) => f.name === label)) continue;
             perf.start(`service-${label}`, 'init');
             try {
                 if (typeof reg.service.init !== 'function') {
                     logger.debug('serviceRegistry', `${label} — no init method, skipping`);
-                } else if (reg.initArgs && reg.initArgs.length > 0) {
-                    reg.service.init(...reg.initArgs);
-                    logger.info('serviceRegistry', `${label} initialized`);
                 } else {
-                    reg.service.init();
+                    reg.service.init(...(reg.initArgs ?? []));
                     logger.info('serviceRegistry', `${label} initialized`);
                 }
             } catch (e) {
-                logger.error(
-                    'serviceRegistry',
-                    `${label} init failed:`,
-                    e instanceof Error ? e.message : String(e)
-                );
-                if (reg.critical) {
-                    logger.error('serviceRegistry', `${label} is critical — aborting`);
-                    return false;
-                }
-                allOk = false;
+                logger.error('serviceRegistry', `${label} init failed:`, e);
+                this.markFailed(label, e);
             }
             perf.stop(`service-${label}`, 'init');
         }
 
-        return allOk;
+        return this.failedServices.length === 0;
     }
 
     /** Dispose all services in reverse init order. */
     disposeAll() {
-        const sorted = this.#topologicalSort();
+        const {sorted} = this.#topologicalSort();
         for (let i = sorted.length - 1; i >= 0; i--) {
             const reg = sorted[i]!;
             if (reg.service.dispose) {
@@ -140,15 +140,12 @@ export default class ServiceRegistry {
                     reg.service.dispose();
                     logger.info('serviceRegistry', `${reg.name} disposed`);
                 } catch (e) {
-                    logger.error(
-                        'serviceRegistry',
-                        `${reg.name} dispose failed:`,
-                        e instanceof Error ? e.message : String(e)
-                    );
+                    logger.error('serviceRegistry', `${reg.name} dispose failed:`, e);
                 }
             }
         }
         this.#registrations = [];
+        this.failedServices = [];
         this.#initialized = false;
     }
 
@@ -171,24 +168,34 @@ export default class ServiceRegistry {
         return this.#registrations.some((r) => r.name === name);
     }
 
-    /** Resolve init order via topological sort (respects dependsOn + order). */
-    #topologicalSort(): ServiceRegistration[] {
+    /**
+     * Resolve init order via topological sort (respects dependsOn + order).
+     * Unknown dependencies and cycles are returned as per-service errors; the
+     * affected services are not initialized.
+     */
+    #topologicalSort(): {sorted: ServiceRegistration[]; errors: Map<string, Error>} {
         const visited = new Set<string>();
         const sorted: ServiceRegistration[] = [];
         const visiting = new Set<string>();
+        const errors = new Map<string, Error>();
 
         const visit = (name: string) => {
             if (visited.has(name)) return;
             if (visiting.has(name)) {
-                logger.warn('serviceRegistry', `circular dependency detected involving "${name}"`);
+                errors.set(name, new Error(`circular dependency involving "${name}"`));
                 return;
             }
             visiting.add(name);
             const reg = this.#registrations.find((r) => r.name === name);
-            if (reg?.dependsOn) {
-                for (const dep of reg.dependsOn) {
-                    visit(dep);
+            for (const dep of reg?.dependsOn ?? []) {
+                if (!this.has(dep)) {
+                    errors.set(
+                        name,
+                        new Error(`"${name}" depends on unregistered service "${dep}"`)
+                    );
+                    continue;
                 }
+                visit(dep);
             }
             visiting.delete(name);
             visited.add(name);
@@ -204,6 +211,6 @@ export default class ServiceRegistry {
             visit(reg.name);
         }
 
-        return sorted;
+        return {sorted, errors};
     }
 }

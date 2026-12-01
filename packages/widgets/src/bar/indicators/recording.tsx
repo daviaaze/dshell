@@ -2,16 +2,13 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
 import Screenshot from '@shade/services/capture/screenshot';
 import {type Accessor, bind} from 'gnim';
-
-function formatDuration(seconds: number): string {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return m > 0 ? `${m}:${s.toString().padStart(2, '0')}` : `0:${s.toString().padStart(2, '0')}`;
-}
+import {fmtDuration} from '@shade/core/time';
 
 export default ({vertical}: {vertical: Accessor<boolean>}) => {
     const screenshot = Screenshot.get_default();
-    const duration = bind(screenshot, 'recordingElapsed').as((sec) => formatDuration(sec ?? 0));
+    const duration = bind(screenshot, 'recordingElapsed').as((sec) =>
+        fmtDuration((sec ?? 0) * 1000)
+    );
 
     return (
         <Gtk.Button

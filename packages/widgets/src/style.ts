@@ -1,4 +1,5 @@
 import {registerStyleSheet} from '@shade/style/cssProvider';
+import {SHELL_SURFACE_CLASS} from './common/surface';
 
 /**
  * Widget-level CSS that cannot live on a widget's `css` prop.
@@ -30,6 +31,15 @@ button.bar-vertical-content-button,
 .bar-window {
   background-color: transparent;
   box-shadow: none;
+}
+
+/* Layer-shell panels are sized to their card, so Adwaita's blurred card shadow is clipped at the
+   surface edge and smeared over the opaque panel background. Inside them, cards and boxed lists
+   get a flat 1px edge instead. The Settings window is a regular toplevel and keeps native shadows. */
+.${SHELL_SURFACE_CLASS} .card,
+.${SHELL_SURFACE_CLASS} .boxed-list,
+.${SHELL_SURFACE_CLASS} .boxed-list-separate > row {
+  box-shadow: 0 0 0 1px var(--border-color);
 }
 
 /* Switcher panel is a grab-focus container, not a control: no focus ring. */

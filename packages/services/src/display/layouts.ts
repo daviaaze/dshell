@@ -8,11 +8,12 @@ import {migrateLegacyLayoutStore} from '@shade/compositor-model';
 import {Object as GObject, property, register, signal} from 'gnim/gobject';
 import {CompositorPort} from '../compositor/port';
 import {configPaths} from '../compositor/configFile';
-import {notify} from '../capture/utils';
+import {sendNotification} from '../notifications/send';
 import {getHyprland} from '../hyprland';
 import {monitorsSettings} from '../settings/monitors.gschema';
 import ShellState from '../state/shellState';
 import type {DisplayMode} from './modes';
+import type {Layout, MonitorSpec, OutputInfo} from './types';
 import {
     buildDisplayMode,
     detectDisplayMode,
@@ -28,44 +29,25 @@ export interface LayoutServiceSignalSignatures extends GObject.SignalSignatures 
     applied: LayoutService['applied'];
 }
 
-export interface MonitorSpec {
-    name: string;
-    description?: string;
-    resolution: string;
-    position: string;
-    scale: number;
-    transform: number;
-    vrr: number | null;
-    bitdepth?: 8 | 10 | null;
-    cm?: string | null;
-    sdrbrightness?: number | null;
-    sdrsaturation?: number | null;
-    disabled: boolean;
-    mirror?: string | null;
-}
-
-export interface OutputInfo extends MonitorSpec {
-    mirror: string | null;
-    id: number;
-    enabled: boolean;
-    dpms: boolean;
-    width: number;
-    height: number;
-    x: number;
-    y: number;
-    modes: {width: number; height: number; refreshRate: number}[];
-}
-
-export interface Layout {
-    monitors: MonitorSpec[];
-    workspaces: Record<number, string>;
-    auto?: boolean;
-}
-
 interface LayoutStore {
     version: 1;
     current: string | null;
     layouts: Record<string, Layout>;
+}
+
+/** An applied-but-unconfirmed layout; rolls back to `before` unless confirmed. */
+interface PreviewState {
+    /** Live snapshot taken before the first preview write; the rollback target. */
+    before: DisplaySnapshot;
+    originalLayout: Layout | null;
+    originalName: string | null;
+    /** Layout currently shown (the last previewed one). */
+    layout: Layout;
+    name: string | null;
+    deadline: number;
+    timer: number | null;
+    /** Bumped on every arm/disarm so a timer callback that already fired can tell it is stale. */
+    generation: number;
 }
 
 export interface DisplaySnapshot {
@@ -116,6 +98,7 @@ type RawMode = {width?: unknown; height?: unknown; refreshRate?: unknown};
 type RawWorkspace = {id?: unknown; monitor?: unknown};
 
 const EMPTY_STORE: LayoutStore = {version: 1, current: null, layouts: {}};
+const PREVIEW_TIMEOUT_MS = 15_000;
 /** Ignore Hyprland `configreloaded` events this soon after our own monitor writes. */
 const RELOAD_ECHO_WINDOW_US = 2_000_000;
 
@@ -442,7 +425,6 @@ export class LayoutService extends GObject {
     #adapter: DisplayAdapter;
     #schedule: (delay: number, callback: () => void | Promise<void>) => number;
     #cancel: (id: number) => void;
-    #deadline: number | null = null;
     #error: string | null = null;
     #outputs: OutputInfo[] = [];
     #busy: Promise<unknown> = Promise.resolve();
@@ -451,13 +433,7 @@ export class LayoutService extends GObject {
     #lastEnabled = new Map<string, MonitorSpec>();
     #disconnectMonitors: (() => void) | null = null;
     #initialized = false;
-    #pendingLayout: Layout | null = null;
-    #pendingName: string | null = null;
-    #pendingBefore: DisplaySnapshot | null = null;
-    #pendingOriginalLayout: Layout | null = null;
-    #pendingOriginalName: string | null = null;
-    #previewTimer: number | null = null;
-    #previewGeneration = 0;
+    #preview: PreviewState | null = null;
     #hotplugTimer: number | null = null;
     #forceReconcile = false;
     #lastWriteAt = 0;
@@ -485,7 +461,7 @@ export class LayoutService extends GObject {
         return this.#autoApply();
     }
     @property get pending(): number | null {
-        return this.#deadline;
+        return this.#preview?.deadline ?? null;
     }
     @property get error(): string | null {
         return this.#error;
@@ -578,18 +554,16 @@ export class LayoutService extends GObject {
     }
 
     async dispose(): Promise<void> {
-        this.#previewGeneration++;
-        if (this.#previewTimer !== null) this.#cancel(this.#previewTimer);
-        this.#previewTimer = null;
+        this.#disarmPreview();
         if (this.#hotplugTimer !== null) this.#cancel(this.#hotplugTimer);
         this.#hotplugTimer = null;
         this.#disconnectMonitors?.();
         this.#disconnectMonitors = null;
         this.#initialized = false;
         await this.#enqueue(async () => {
+            // Nothing will roll back later, so a failed revert must not leave a dangling preview.
             await this.#revertPreview(false);
-            if (this.#previewTimer !== null) this.#cancel(this.#previewTimer);
-            this.#previewTimer = null;
+            this.#clearPreview();
         });
     }
 
@@ -759,11 +733,12 @@ export class LayoutService extends GObject {
         this.#topology = topology(snapshot.attached);
         this.#publishOutputs(snapshot.attached);
         if (changed) this.#clearError();
-        if (this.#pendingBefore && changed) this.#clearPreview();
-        else if (this.#pendingLayout) {
+        const preview = this.#preview;
+        if (preview && changed) this.#clearPreview();
+        else if (preview) {
             if (!startup) return;
             try {
-                const after = await this.#writeLayout(this.#pendingLayout, snapshot);
+                const after = await this.#writeLayout(preview.layout, snapshot);
                 this.#publishOutputs(after.attached);
                 this.#clearError();
             } catch (error) {
@@ -805,7 +780,7 @@ export class LayoutService extends GObject {
                 this.#clearError();
             } catch (error) {
                 this.#setError(error);
-                notify('Display recovery failed', String(error), 'dialog-error-symbolic');
+                sendNotification('Display recovery failed', String(error), 'dialog-error-symbolic');
             }
             return;
         }
@@ -890,29 +865,64 @@ export class LayoutService extends GObject {
         }
     }
 
+    /** Start rolling back to `before` unless confirmed within the preview window. */
+    #beginPreview(
+        before: DisplaySnapshot,
+        originalLayout: Layout | null,
+        originalName: string | null,
+        layout: Layout,
+        name: string | null
+    ): void {
+        this.#preview = {
+            before,
+            originalLayout,
+            originalName,
+            layout,
+            name,
+            deadline: 0,
+            timer: null,
+            generation: 0,
+        };
+        this.#armPreview();
+    }
+
+    /** Swap the shown layout; the rollback baseline stays the one `#beginPreview` captured. */
+    #replacePreview(layout: Layout, name: string | null): void {
+        const preview = this.#preview;
+        if (!preview) return;
+        preview.layout = layout;
+        preview.name = name;
+        this.#armPreview();
+    }
+
+    /** Stop the timer and invalidate any callback already queued for it. */
+    #disarmPreview(): void {
+        const preview = this.#preview;
+        if (!preview) return;
+        preview.generation++;
+        if (preview.timer !== null) this.#cancel(preview.timer);
+        preview.timer = null;
+    }
+
     #clearPreview(): void {
-        this.#previewGeneration++;
-        if (this.#previewTimer !== null) this.#cancel(this.#previewTimer);
-        this.#previewTimer = null;
-        this.#deadline = null;
-        this.#pendingLayout = null;
-        this.#pendingOriginalLayout = null;
-        this.#pendingName = null;
-        this.#pendingBefore = null;
-        this.#pendingOriginalName = null;
+        if (!this.#preview) return;
+        this.#disarmPreview();
+        this.#preview = null;
         this.notify('pending');
     }
 
-    #armPreviewTimeout(): void {
-        if (this.#previewTimer !== null) this.#cancel(this.#previewTimer);
-        const generation = ++this.#previewGeneration;
-        this.#deadline = Date.now() + 15_000;
+    #armPreview(): void {
+        const preview = this.#preview;
+        if (!preview) return;
+        this.#disarmPreview();
+        const generation = preview.generation;
+        preview.deadline = Date.now() + PREVIEW_TIMEOUT_MS;
         this.notify('pending');
-        this.#previewTimer = this.#schedule(15_000, () => {
+        preview.timer = this.#schedule(PREVIEW_TIMEOUT_MS, () => {
             // The source is already removed, even when its queued work has not started.
-            if (generation === this.#previewGeneration) this.#previewTimer = null;
+            if (preview.generation === generation) preview.timer = null;
             return this.#enqueue(async () => {
-                if (generation !== this.#previewGeneration || !this.#pendingBefore) return;
+                if (this.#preview !== preview || preview.generation !== generation) return;
                 await this.#revertPreview();
             });
         });
@@ -1134,7 +1144,7 @@ export class LayoutService extends GObject {
             this.#publishOutputs(after.attached);
             this.#store.current = name;
             if (!this.#persist()) throw new Error(this.#error ?? 'Unable to save display layout');
-            if (this.#pendingBefore) this.#clearPreview();
+            if (this.#preview) this.#clearPreview();
             this.#clearError();
             this.notify('current');
             this.applied(name);
@@ -1514,23 +1524,21 @@ export class LayoutService extends GObject {
         name: string | null = null
     ): Promise<boolean> {
         this.#load();
-        const replacing = this.#pendingBefore !== null;
-        const previousName = replacing ? this.#pendingOriginalName : this.#store.current;
+        const active = this.#preview;
+        const previousName = active ? active.originalName : this.#store.current;
         let previousLayout: Layout | null = null;
-        if (replacing) previousLayout = this.#pendingOriginalLayout;
+        if (active) previousLayout = active.originalLayout;
         else if (previousName) previousLayout = this.get(previousName);
-        const immediateLayout = replacing ? this.#pendingLayout : previousLayout;
+        const immediateLayout = active ? active.layout : previousLayout;
+        const show = (shown: Layout, shownName: string | null): void => {
+            if (this.#preview) this.#replacePreview(shown, shownName);
+            else this.#beginPreview(before, previousLayout, previousName, shown, shownName);
+        };
         try {
             const after = await this.#writeLayout(layout, before);
             this.#publishOutputs(after.attached);
-            if (!replacing) {
-                this.#pendingBefore = before;
-                this.#pendingOriginalLayout = previousLayout;
-                this.#pendingOriginalName = previousName;
-            }
             this.#topology = topology(after.attached);
-            this.#pendingLayout = normalizeLayout(layout);
-            this.#pendingName =
+            const shownName =
                 name ??
                 this.names.find((candidate) =>
                     sameLayout(this.#store.layouts[candidate], layout)
@@ -1538,7 +1546,7 @@ export class LayoutService extends GObject {
                 null;
             this.#store.current = null;
             this.notify('current');
-            this.#armPreviewTimeout();
+            show(normalizeLayout(layout), shownName);
             this.#clearError();
             return true;
         } catch (error) {
@@ -1547,16 +1555,9 @@ export class LayoutService extends GObject {
                 error.changed &&
                 !(await this.#restoreSnapshot(before, immediateLayout))
             ) {
-                if (!replacing) {
-                    this.#pendingBefore = before;
-                    this.#pendingOriginalLayout = previousLayout;
-                    this.#pendingOriginalName = previousName;
-                }
-                this.#pendingLayout = this.#layoutFromSnapshot(before);
-                this.#pendingName = null;
                 this.#store.current = null;
                 this.notify('current');
-                this.#armPreviewTimeout();
+                show(this.#layoutFromSnapshot(before), null);
             }
             this.#setError(error);
             return false;
@@ -1565,16 +1566,14 @@ export class LayoutService extends GObject {
 
     async confirm(): Promise<boolean> {
         return this.#enqueue(async () => {
-            if (!this.#pendingLayout) return false;
+            const preview = this.#preview;
+            if (!preview) return false;
             this.#load();
             const currentName = this.#store.current;
             try {
                 const snapshot = await this.#snapshotOrError();
                 if (!snapshot) return false;
-                if (
-                    this.#pendingBefore &&
-                    !this.#sameTopology(this.#pendingBefore.attached, snapshot.attached)
-                ) {
+                if (!this.#sameTopology(preview.before.attached, snapshot.attached)) {
                     this.#clearPreview();
                     await this.#reconcileSnapshot(false, snapshot);
                     return false;
@@ -1603,26 +1602,26 @@ export class LayoutService extends GObject {
     }
 
     async #revertPreview(retry = true): Promise<boolean> {
-        const before = this.#pendingBefore;
-        if (!before) {
-            this.#clearPreview();
-            return true;
-        }
+        const preview = this.#preview;
+        if (!preview) return true;
         const now = await this.#snapshotOrError();
         if (!now) {
-            if (retry) this.#armPreviewTimeout();
+            if (retry) this.#armPreview();
             return false;
         }
-        if (!this.#sameTopology(before.attached, now.attached)) {
+        if (!this.#sameTopology(preview.before.attached, now.attached)) {
             this.#clearPreview();
             await this.#reconcileSnapshot(false, now);
             return false;
         }
-        if (!(await this.#restoreSnapshot(before, this.#pendingOriginalLayout, now))) {
-            if (retry) this.#armPreviewTimeout();
+        if (!(await this.#restoreSnapshot(preview.before, preview.originalLayout, now))) {
+            if (retry) this.#armPreview();
             return false;
         }
-        this.#store.current = this.#pendingOriginalName;
+        this.#store.current =
+            preview.originalName !== null && this.get(preview.originalName)
+                ? preview.originalName
+                : null;
         this.#clearPreview();
         this.#clearError();
         this.notify('current');
@@ -1642,13 +1641,14 @@ export class LayoutService extends GObject {
                 return layout.auto !== false && sameIdentitySet(layout.monitors, snapshot.attached);
             });
             if (candidates.length < 2) {
-                notify(
+                sendNotification(
                     'No alternative display layout',
-                    'No other saved layout matches the attached displays.'
+                    'No other saved layout matches the attached displays.',
+                    'dialog-information-symbolic'
                 );
                 return false;
             }
-            const index = candidates.indexOf(this.#pendingName ?? this.current ?? '');
+            const index = candidates.indexOf(this.#preview?.name ?? this.current ?? '');
             const name = candidates[(index + 1) % candidates.length];
             const ok = await this.#previewLayout(this.#store.layouts[name], snapshot, name);
             if (ok) ShellState.get_default().qsOpen = true;

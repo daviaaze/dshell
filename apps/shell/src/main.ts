@@ -50,8 +50,22 @@ initLoggerFromSettings();
 setupI18n();
 setupSignalHandlers();
 
+// Not every GJS build exposes a rejection hook; use it only when present.
+// Cast: the optional hook is absent from the ambient globalThis typings.
+const rejectionTarget = globalThis as {
+    addEventListener?: (type: string, cb: (ev: {reason?: unknown}) => void) => void;
+};
+rejectionTarget.addEventListener?.('unhandledrejection', (ev) => {
+    logger.error('main', 'unhandled promise rejection:', ev.reason);
+});
+
 logger.log('calling app.runAsync');
-const exitCode = await app.runAsync([programInvocationName, ...programArgs]);
+let exitCode = 1;
+try {
+    exitCode = await app.runAsync([programInvocationName, ...programArgs]);
+} catch (e) {
+    logger.error('main', 'fatal error in app.runAsync:', e);
+}
 
 perf.stop('main.ts startup');
 logger.log(`exiting with ${exitCode}`);

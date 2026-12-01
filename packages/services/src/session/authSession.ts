@@ -333,6 +333,20 @@ export default class AuthSession extends Object {
         this.#setupFingerprint();
     }
 
+    /**
+     * Return to a retryable state after `success` could not be acted on (the
+     * session lock is not held): re-arm password/fingerprint auth once the
+     * caller calls `start()` again. Safe only after completion.
+     */
+    reset(): void {
+        if (this.#disposed || !this.#completed) return;
+        this.#completed = false;
+        this.#initialized = false;
+        this.#savedBrightness = -1;
+        this.#setPasswordError('');
+        this.authStatus = 'A sessão ainda não está bloqueada. Tente novamente.';
+    }
+
     /** Cancel/cleanup the auth session. Safe to call multiple times. */
     cancel(): void {
         if (this.#disposed) return;

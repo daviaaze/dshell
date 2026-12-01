@@ -1,10 +1,13 @@
+import Astal from 'gi://Astal?version=4.0';
 import type Adw from 'gi://Adw?version=1';
 import {render} from '@gnim-js/gtk4';
 import {type AppContext, getWidgetActions, getWidgetDefs, initServices} from '@shade/core/define';
 import logger, {perf} from '@shade/core/logger';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {initSettingsRoot} from '@shade/core/settingsRegistry';
+import {Process} from '@shade/core/process';
 import ShellState from '@shade/services/state/shellState';
+import {SHELL_SURFACE_CLASS} from './common/surface';
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  Side-effect imports — importing registers every built-in service + widget.
@@ -72,35 +75,74 @@ export function createAppContext(app: Adw.Application): AppContext {
  */
 export function boot(app: Adw.Application): (() => void)[] {
     perf.start('widgets-mount', 'mount');
+    const failedSteps: string[] = [];
+    const failedWidgets: string[] = [];
+    const step = (label: string, fn: () => void) => {
+        try {
+            fn();
+        } catch (e) {
+            logger.error('mount', `${label} failed:`, e);
+            failedSteps.push(label);
+        }
+    };
 
     // 1. Instantiate every declared settings group so the global accessors
     //    (barSettings, generalSettings, …) work. Must run before any accessor
     //    is called — including service initArgs factories.
-    initSettingsRoot();
+    step('initSettingsRoot', initSettingsRoot);
+
+    // Layer windows are created all over the widget tree; flag them centrally (see style.ts).
+    app.connect('window-added', (_app, window) => {
+        if (window instanceof Astal.Window) window.add_css_class(SHELL_SURFACE_CLASS);
+    });
 
     // 2. Register + initialize all services in dependency order.
     const ctx = createAppContext(app);
-    initServices(ctx);
+    step('initServices', () => initServices(ctx));
 
     // 3. Wire collected widget actions (onToggleSettings, onToggleWindowSwitcher)
     //    to ShellState.
-    ShellState.get_default().registerWidgetActions(getWidgetActions());
+    step('registerWidgetActions', () =>
+        ShellState.get_default().registerWidgetActions(getWidgetActions())
+    );
 
     // 4. Mount widgets with error isolation — one render() per widget so a
     //    failure in one doesn't prevent the others from mounting.
     const disposers: (() => void)[] = [];
-    for (const def of getWidgetDefs()) {
-        if (def.lazy) continue;
-        perf.start(`widget-${def.name}`, 'mount');
-        try {
-            disposers.push(render(def.mount, app));
-            const elapsed = perf.stop(`widget-${def.name}`, 'mount');
-            logger.info('mount', `${def.name} mounted in ${elapsed.toFixed(1)}ms`);
-        } catch (e) {
-            logger.error('mount', `Widget ${def.name} FAILED to mount:`, e);
+    try {
+        for (const def of getWidgetDefs()) {
+            if (def.lazy) continue;
+            perf.start(`widget-${def.name}`, 'mount');
+            try {
+                disposers.push(render(def.mount, app));
+                const elapsed = perf.stop(`widget-${def.name}`, 'mount');
+                logger.info('mount', `${def.name} mounted in ${elapsed.toFixed(1)}ms`);
+            } catch (e) {
+                perf.stop(`widget-${def.name}`, 'mount');
+                logger.error('mount', `Widget ${def.name} FAILED to mount:`, e);
+                failedWidgets.push(def.name);
+            }
         }
+    } finally {
+        perf.stop('widgets-mount', 'mount');
     }
 
-    perf.stop('widgets-mount', 'mount');
+    const failedServices = ctx.registry.failedServices.map((f) => f.name);
+    const problems = [
+        ...failedSteps.map((s) => `step ${s}`),
+        ...failedServices.map((s) => `service ${s}`),
+        ...failedWidgets.map((w) => `widget ${w}`),
+    ];
+    if (problems.length > 0) {
+        const summary = `Boot completed with failures: ${problems.join(', ')}`;
+        logger.error('mount', summary);
+        Process.execAsyncv([
+            'notify-send',
+            '-a',
+            'Shade',
+            'Shade started with errors',
+            summary,
+        ]).catch((e) => logger.warn('mount', 'boot failure notification failed:', e));
+    }
     return disposers;
 }

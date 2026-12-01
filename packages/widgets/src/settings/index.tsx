@@ -8,6 +8,7 @@ import {getApp} from '@shade/services/appHandle';
 import BluetoothService from '@shade/services/bluetooth/bluetoothService';
 import WindowManager from '@shade/services/state/windowManager';
 import {type Accessor, bind, effect, type GnimNode, newObject, onCleanup} from 'gnim';
+import {createLazyBuilder} from '../common/lazyBuilder';
 import About from './about';
 import Appearance from './appearance';
 import Bar from './bar';
@@ -196,7 +197,11 @@ export function navigateSettings(window: Gtk.Window, destination: SettingsDestin
     navigators.get(window)?.navigate(destination);
 }
 
-/** Builds every page up front: the search index walks each page's widgets, drafts included. */
+/**
+ * Pages are built on first visit, then the rest in idle time: several of them probe hardware, MIME
+ * handlers or services at construction, and building all 21 before the window maps stalled the shell.
+ * Search builds whatever is still pending, since its index walks each page's widgets, drafts included.
+ */
 export const createSettingsWindow = (initialDestination?: SettingsDestination): Gtk.Window => {
     const meta = (id: SettingsDestination) => settingsDestinationMeta[id];
     const normalize = (text: string) =>
@@ -206,21 +211,19 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
             .toLocaleLowerCase();
     const stack = new Gtk.Stack({vexpand: true, hhomogeneous: false, vhomogeneous: false});
     const pages = new Map<SettingsDestination, Gtk.Widget>();
+    const mounts: [SettingsDestination, () => void][] = [];
     const sections = new Map<string, SettingsDestination[]>();
     for (const {id, content: Content} of tasks) {
-        const page = newObject(Gtk.Box, {
-            construct: () =>
-                new Gtk.Box({
-                    orientation: Gtk.Orientation.VERTICAL,
-                    spacing: 18,
-                    marginTop: 24,
-                    marginBottom: 32,
-                    marginStart: 18,
-                    marginEnd: 18,
-                }),
-            children: <Content />,
+        const page = new Gtk.Box({
+            orientation: Gtk.Orientation.VERTICAL,
+            spacing: 18,
+            marginTop: 24,
+            marginBottom: 32,
+            marginStart: 18,
+            marginEnd: 18,
         });
         pages.set(id, page);
+        mounts.push([id, () => newObject(Gtk.Box, {construct: () => page, children: <Content />})]);
         stack.add_named(
             new Gtk.ScrolledWindow({
                 hscrollbarPolicy: Gtk.PolicyType.NEVER,
@@ -236,6 +239,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         }
         members.push(id);
     }
+    const lazy = createLazyBuilder(mounts);
     const sidebar = new Gtk.ListBox({
         selectionMode: Gtk.SelectionMode.SINGLE,
         cssClasses: ['navigation-sidebar'],
@@ -375,6 +379,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
     ) => {
         view = {kind: 'module', id, from, origin};
         lastSection = meta(id).group;
+        lazy.build(id);
         stack.set_visible_child_name(`module:${id}`);
         title.set_title(meta(id).title);
         selectSection(lastSection);
@@ -542,6 +547,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
                     )
                         visit(child, group);
                 };
+                lazy.build(id);
                 const page = pages.get(id);
                 if (page) visit(page, meta(id).title);
             }
@@ -615,5 +621,6 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         );
     else showSection(meta('appearance').group);
     updateSearch(false);
+    lazy.prebuild();
     return window;
 };

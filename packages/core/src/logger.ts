@@ -189,13 +189,24 @@ export const perf = {
 };
 
 // ── Error Boundary Helpers ───────────────────────────────────────────────────
-/**
- * Wrap a function with try/catch that logs errors with the given category.
- * Use for widget mount, signal handlers, and async operations.
- */
-export function safeTry<T>(category: string, label: string, fn: () => T): T | undefined {
+/** Run `fn`; on throw, log the full error with stack and return undefined. */
+export function guard<T>(category: string, label: string, fn: () => T): T | undefined {
     try {
         return fn();
+    } catch (e) {
+        logger.error(category, `${label} failed:`, e);
+        return undefined;
+    }
+}
+
+/** Await `promise`; on rejection, log the full error with stack and return undefined. */
+export async function guardAsync<T>(
+    category: string,
+    label: string,
+    promise: Promise<T>
+): Promise<T | undefined> {
+    try {
+        return await promise;
     } catch (e) {
         logger.error(category, `${label} failed:`, e);
         return undefined;

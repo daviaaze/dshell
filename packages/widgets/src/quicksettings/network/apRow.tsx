@@ -21,19 +21,56 @@ import {
     signalIconName,
 } from './utils';
 
-// ── Operation guard: prevent concurrent WiFi operations ──
-let _opInProgress = false;
+// ── Operation guard ──
+//
+// NetworkManager runs one activation at a time per device, so connect/disconnect claim their
+// device. Forget only touches saved profiles: it claims its SSID on the device and neither
+// blocks nor is blocked by activations of other networks. Operations on other devices never conflict.
+type WifiOp = 'connect' | 'disconnect' | 'forget';
 
-async function guardedOp(fn: () => Promise<void>): Promise<void> {
-    if (_opInProgress)
-        throw new WifiOperationError(
+interface DeviceOps {
+    activation: {ssid: string} | null;
+    forgetting: Set<string>;
+}
+
+const deviceOps = new WeakMap<NM.DeviceWifi, DeviceOps>();
+
+function claimDevice(device: NM.DeviceWifi, kind: WifiOp, ssid: string): () => void {
+    let ops = deviceOps.get(device);
+    if (!ops) {
+        ops = {activation: null, forgetting: new Set()};
+        deviceOps.set(device, ops);
+    }
+    const claimed = ops;
+    const busy = () =>
+        new WifiOperationError(
             'Outra operação Wi-Fi está em andamento. Aguarde e tente novamente.'
         );
-    _opInProgress = true;
+    if (kind === 'forget') {
+        if (claimed.forgetting.has(ssid) || claimed.activation?.ssid === ssid) throw busy();
+        claimed.forgetting.add(ssid);
+        return () => claimed.forgetting.delete(ssid);
+    }
+    if (claimed.activation || claimed.forgetting.has(ssid)) throw busy();
+    claimed.activation = {ssid};
+    return () => {
+        claimed.activation = null;
+    };
+}
+
+async function guardedOp(
+    wifi: Network.Wifi,
+    ssid: string,
+    kind: WifiOp,
+    fn: () => Promise<void>
+): Promise<void> {
+    const device = (wifi.device as NM.DeviceWifi | null) ?? null;
+    if (!device) throw new WifiOperationError('O adaptador Wi-Fi não está mais disponível.');
+    const release = claimDevice(device, kind, ssid);
     try {
         await fn();
     } finally {
-        _opInProgress = false;
+        release();
     }
 }
 
@@ -199,18 +236,31 @@ function deactivateNMConnection(client: NM.Client, active: NM.ActiveConnection):
 }
 
 interface ConnectState {
-    lastConnectMs: number;
+    /** The operation this row has in flight; further clicks on the row are ignored meanwhile. */
+    operation: WifiOp | null;
     setConnectingAp: (v: string | null) => void;
     setShowPassword: (v: boolean) => void;
     setOperationError: (v: string | null) => void;
 }
 
-function runOperation(state: ConnectState, name: string, run: () => Promise<void>): void {
+function runOperation(
+    state: ConnectState,
+    wifi: Network.Wifi,
+    snap: ApSnapshot,
+    kind: WifiOp,
+    run: () => Promise<void>
+): void {
+    if (state.operation) return;
+    state.operation = kind;
     state.setOperationError(null);
-    void guardedOp(run).catch((error: unknown) => {
-        logger.warn('network', `${name} failed:`, error);
-        state.setOperationError(wifiErrorMessage(error));
-    });
+    void guardedOp(wifi, snap.ssid, kind, run)
+        .catch((error: unknown) => {
+            logger.warn('network', `${kind} failed:`, error);
+            state.setOperationError(wifiErrorMessage(error));
+        })
+        .finally(() => {
+            state.operation = null;
+        });
 }
 
 function createDoConnect(
@@ -219,14 +269,8 @@ function createDoConnect(
     snap: ApSnapshot,
     state: ConnectState
 ) {
-    const DEBOUNCE_MS = 1500;
-
     return (password?: string) => {
-        const now = Date.now();
-        if (now - state.lastConnectMs < DEBOUNCE_MS) return;
-        state.lastConnectMs = now;
-
-        runOperation(state, 'connect', async () => {
+        runOperation(state, wifi, snap, 'connect', async () => {
             const {device, ap} = currentAccessPoint(wifi, snap);
             const ssid = bytesToString(ap.ssid);
             if (!ssid) {
@@ -287,7 +331,7 @@ function createDoDisconnect(
     state: ConnectState
 ): () => void {
     return () => {
-        runOperation(state, 'disconnect', async () => {
+        runOperation(state, wifi, snap, 'disconnect', async () => {
             const {device} = currentAccessPoint(wifi, snap);
             const active = device.get_active_connection();
             if (!active || active.specificObjectPath !== snap.objectPath) {
@@ -311,7 +355,7 @@ function createDoForget(
     state: ConnectState
 ): () => void {
     return () => {
-        runOperation(state, 'forget', async () => {
+        runOperation(state, wifi, snap, 'forget', async () => {
             const {ap} = currentAccessPoint(wifi, snap);
             const saved = savedConnectionsFor(client, ap, snap.ssid);
             for (const connection of saved) {
@@ -357,24 +401,9 @@ function ApRow({
     const [showPassword, setShowPassword] = createState(false);
     const [passwordEntry, setPasswordEntry] = createState<Gtk.PasswordEntry | null>(null);
     const [operationError, setOperationError] = createState<string | null>(null);
-    const [cooldown, setCooldown] = createState(false);
     const [showForgetConfirm, setShowForgetConfirm] = createState(false);
-    let cooldownSource = 0;
-    const beginCooldown = () => {
-        if (cooldown.peek()) return false;
-        setCooldown(true);
-        cooldownSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-            cooldownSource = 0;
-            setCooldown(false);
-            return GLib.SOURCE_REMOVE;
-        });
-        return true;
-    };
-    onCleanup(() => {
-        if (cooldownSource) GLib.source_remove(cooldownSource);
-    });
     const connectState: ConnectState = {
-        lastConnectMs: 0,
+        operation: null,
         setConnectingAp,
         setShowPassword,
         setOperationError,
@@ -418,7 +447,7 @@ function ApRow({
                         active ? `Desconectar de ${apSsid}` : `Conectar a ${apSsid}`
                     )}
                     onClicked={() => {
-                        if (!beginCooldown()) return;
+                        if (connectState.operation) return;
                         setShowForgetConfirm(false);
 
                         if (isActive()) doDisconnect();
@@ -476,7 +505,7 @@ function ApRow({
                     visible={canForget}
                     cssClasses={['flat', 'circular']}
                     onClicked={() => {
-                        if (!beginCooldown()) return;
+                        if (connectState.operation) return;
                         setShowPassword(false);
                         setShowForgetConfirm(true);
                     }}

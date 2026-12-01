@@ -9,6 +9,7 @@ import {getAppList} from '@shade/services/state/apps';
 import SystemUsage from '@shade/services/monitoring/systemUsage';
 import BluetoothService from '@shade/services/bluetooth/bluetoothService';
 import {isTrayItemHidden, trayItemKey} from '../common/trayItem';
+import {createEchoGuard} from './echoGuard';
 
 const {TOP, LEFT, RIGHT, BOTTOM} = Astal.WindowAnchor;
 
@@ -111,7 +112,7 @@ const AGGREGATE_INTERFACE = '(Agregado)';
 /** Interface picker whose list follows the detected interfaces; a stored interface that is absent stays selectable. */
 function NetworkInterfaceDropDown({bar, choices}: {bar: Bar; choices: Accessor<string[]>}) {
     let options: string[] = [];
-    let syncing = false;
+    const guard = createEchoGuard();
     return (
         <Gtk.DropDown
             slot="suffix"
@@ -122,20 +123,19 @@ function NetworkInterfaceDropDown({bar, choices}: {bar: Bar; choices: Accessor<s
                     const detected = choices.peek();
                     options =
                         stored && !detected.includes(stored) ? [...detected, stored] : detected;
-                    syncing = true;
-                    self.model = Gtk.StringList.new(options);
-                    self.selected = Math.max(0, options.indexOf(stored || AGGREGATE_INTERFACE));
-                    syncing = false;
+                    guard.apply(() => {
+                        self.model = Gtk.StringList.new(options);
+                        self.selected = Math.max(0, options.indexOf(stored || AGGREGATE_INTERFACE));
+                    });
                 };
                 onCleanup(choices.subscribe(sync));
                 sync();
             }}
-            onNotifySelected={(self) => {
-                if (syncing) return;
+            onNotifySelected={guard.guarded((self: Gtk.DropDown) => {
                 const selected = options[self.selected];
                 if (self.selected === 0) bar.setSystemUsageNetworkInterface('');
                 else if (selected) bar.setSystemUsageNetworkInterface(selected);
-            }}
+            })}
         />
     );
 }

@@ -60,7 +60,7 @@ function readMemoryInfo(): string {
 /** Display adapters from `lspci`, read without blocking the shell. */
 async function readGpuInfo(): Promise<string> {
     try {
-        const output = await Process.execAsync('lspci');
+        const output = await Process.execAsyncv(['lspci']);
         const names = [...output.matchAll(GPU_LINE)].map((match) => match[1].trim());
         return names.length > 0 ? names.join('; ') : UNAVAILABLE;
     } catch (error) {

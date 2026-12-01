@@ -10,6 +10,7 @@ import {
     renderWorkspaceRuleLua,
 } from '@shade/compositor-model';
 import {Process} from '@shade/core/process';
+import {getHyprland} from '../hyprland';
 export function parseHyprOption(output: string, fallback: string): string {
     const match = output.match(/^(?:bool|str|int|float|string):[ \t]*(.*)$/m);
     return match?.[1] ?? fallback;
@@ -30,7 +31,23 @@ const hyprlandTransport: CompositorTransport = {
         return Process.execAsyncv(['hyprctl', 'eval', source]);
     },
     async request(argv) {
-        return Process.execAsyncv(['hyprctl', ...argv]);
+        // hyprctl is a thin client of this socket; spawning it from the shell costs 5-25 ms of
+        // main loop each, so use the compositor IPC when connected and keep hyprctl as fallback.
+        const hyprland = getHyprland();
+        const json = argv.includes('-j');
+        const words = argv.filter((word) => word !== '-j');
+        if (!hyprland || words.some((word) => word.startsWith('-')))
+            return Process.execAsyncv(['hyprctl', ...argv]);
+        const message = `${json ? 'j' : ''}/${words.join(' ')}`;
+        const {promise, resolve, reject} = Promise.withResolvers<string>();
+        hyprland.message_async(message, (_source, result) => {
+            try {
+                resolve(hyprland.message_finish(result));
+            } catch (error) {
+                reject(error);
+            }
+        });
+        return promise;
     },
 };
 
@@ -116,10 +133,6 @@ export class CompositorPort {
         };
     }
 
-    clientSnapshotSync(): unknown[] {
-        return JSON.parse(Process.exec('hyprctl clients -j')) as unknown[];
-    }
-
     async switchKeyboardLayout(name: string): Promise<void> {
         await this.#request(['switchxkblayout', name, 'next']);
     }
@@ -132,9 +145,9 @@ export class CompositorPort {
         await this.#request(['output', 'remove', name]);
     }
 
-    getOptionSync(key: string, fallback: string): string {
+    async getOption(key: string, fallback: string): Promise<string> {
         try {
-            return parseHyprOption(Process.exec(`hyprctl getoption ${key}`), fallback);
+            return parseHyprOption(await this.#request(['getoption', key]), fallback);
         } catch {
             return fallback;
         }

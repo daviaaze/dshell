@@ -8,9 +8,9 @@ import {describe, expect, it, run} from './test-runner';
 import {logoutCurrentSession} from '../power/sessionControl';
 
 describe('logoutCurrentSession', () => {
-    it('terminates only the requested session', () => {
+    it('terminates only the requested session', async () => {
         const commands: string[][] = [];
-        const succeeded = logoutCurrentSession('session-7', (argv) => {
+        const succeeded = await logoutCurrentSession('session-7', async (argv) => {
             commands.push(argv);
             return '';
         });
@@ -19,26 +19,34 @@ describe('logoutCurrentSession', () => {
         expect(commands).toEqual([['loginctl', 'terminate-session', 'session-7']]);
     });
 
-    it('reports missing session ID without running a termination command', () => {
+    it('reports missing session ID without running a termination command', async () => {
         const commands: string[][] = [];
         const errors: string[] = [];
-        const succeeded = logoutCurrentSession('  ', (argv) => {
-            commands.push(argv);
-            return '';
-        }, (message) => errors.push(message));
+        const succeeded = await logoutCurrentSession(
+            '  ',
+            async (argv) => {
+                commands.push(argv);
+                return '';
+            },
+            (message) => errors.push(message)
+        );
 
         expect(succeeded).toBe(false);
         expect(commands).toEqual([]);
         expect(errors).toEqual(['Could not end the current session: XDG_SESSION_ID is not set']);
     });
 
-    it('reports logind failure and never falls back to terminating the user', () => {
+    it('reports logind failure and never falls back to terminating the user', async () => {
         const commands: string[][] = [];
         const errors: string[] = [];
-        const succeeded = logoutCurrentSession('session-7', (argv) => {
-            commands.push(argv);
-            throw new Error('Access denied');
-        }, (message) => errors.push(message));
+        const succeeded = await logoutCurrentSession(
+            'session-7',
+            async (argv) => {
+                commands.push(argv);
+                throw new Error('Access denied');
+            },
+            (message) => errors.push(message)
+        );
 
         expect(succeeded).toBe(false);
         expect(commands).toEqual([['loginctl', 'terminate-session', 'session-7']]);
@@ -79,6 +87,5 @@ describe('Inhibit', () => {
         expect(inhibit.remaining).toBe('');
     });
 });
-
 
 await run(import.meta.url);

@@ -41,7 +41,6 @@ export interface ServiceSpec {
     order?: number;
     /** Resolved lazily at boot against the AppContext. */
     initArgs?: (ctx: AppContext) => unknown[];
-    critical?: boolean;
 }
 
 export interface WidgetActions {
@@ -97,17 +96,25 @@ export function getWidgetActions(): Partial<WidgetActions> {
  */
 export function initServices(ctx: AppContext): boolean {
     perf.start('services-init', 'mount');
+    const failedSetup: {name: string; error: unknown}[] = [];
     for (const spec of serviceSpecs.values()) {
+        let initArgs: unknown[] | undefined;
+        try {
+            initArgs = spec.initArgs?.(ctx);
+        } catch (e) {
+            logger.error('mount', `${spec.name} initArgs failed:`, e);
+            failedSetup.push({name: spec.name, error: e});
+        }
         ctx.registry.register({
             name: spec.name,
             service: spec.service,
             dependsOn: spec.dependsOn,
             order: spec.order,
-            initArgs: spec.initArgs?.(ctx),
-            critical: spec.critical,
+            initArgs,
         });
     }
-    const ok = ctx.registry.initAll();
+    for (const f of failedSetup) ctx.registry.markFailed(f.name, f.error);
+    const ok = ctx.registry.initAll() && failedSetup.length === 0;
     if (!ok) {
         logger.error('mount', 'Some services failed to init — continuing');
     }

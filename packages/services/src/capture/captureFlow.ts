@@ -64,7 +64,7 @@ export async function slurpGeometry(): Promise<BoundaryGeometry | null> {
             return null;
         }
         return geometry;
-    } catch (e) {
+    } catch {
         // slurp exits non-zero on Esc/cancel — treat as user cancellation.
         logger.info('screenshot', 'area selection cancelled');
         return null;
@@ -123,16 +123,18 @@ export async function captureGeometryLive(geometry: BoundaryGeometry) {
 
 /**
  * Quick-select confirm (replaces the old region-selector flow): crop the
- * stage for screenshots, or close the overlay and start recording.
+ * stage for screenshots, or close the overlay and start recording. Ignored
+ * while another capture is in flight so it cannot overwrite its feedback.
  */
 export function confirmArea(ss: ScreenshotHandle, geometry: BoundaryGeometry) {
-    if (captureBlocked()) return;
+    if (captureBlocked() || ss.recording || ss.captureBusy) return;
     if (ss.selectedMode === 'screenshot') {
         if (ss.stageHasFrame) {
             // captureCrop localizes to stage coords and emits the event
             ss.captureFromStage(geometry);
         } else {
             ss.overlayOpen = false;
+            publishCapture({state: 'busy', kind: 'screenshot'});
             captureGeometryLive(geometry);
         }
         return;

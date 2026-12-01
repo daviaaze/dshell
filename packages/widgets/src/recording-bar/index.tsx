@@ -11,23 +11,14 @@ import ShellState from '@shade/services/state/shellState';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {bind, computed, onCleanup} from 'gnim';
 import {OPAQUE_SURFACE_CSS} from '../common/surface';
-
-function formatDuration(seconds: number): string {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    const h = Math.floor(m / 60);
-    if (h > 0) {
-        return `${h}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-    return `${m}:${String(s).padStart(2, '0')}`;
-}
+import {fmtDuration} from '@shade/core/time';
 
 export default () => {
     const ss = Screenshot.get_default();
     const hyprland = getHyprland();
     if (!hyprland) return null;
 
-    const elapsedLabel = bind(ss, 'recordingElapsed').as((sec) => formatDuration(sec ?? 0));
+    const elapsedLabel = bind(ss, 'recordingElapsed').as((sec) => fmtDuration((sec ?? 0) * 1000));
     const recording = bind(ss, 'recording');
     const captureBusy = bind(ss, 'captureBusy');
     const captureResult = bind(ss, 'captureResult');

@@ -14,8 +14,14 @@ interface DndScheduleSettings {
     dndScheduleEndHour: Accessor<number>;
 }
 
+interface NotifdDnd {
+    dontDisturb: boolean;
+    connect(signal: string, callback: () => void): number;
+    disconnect(id: number): void;
+}
+
 interface DndServiceDependencies {
-    getNotifd?: () => {dontDisturb: boolean} | null;
+    getNotifd?: () => NotifdDnd | null;
     currentHour?: () => number;
     startTimer?: (callback: () => void) => () => void;
 }
@@ -66,7 +72,8 @@ export default class DndService extends Object {
     #subscriptions: (() => void)[] = [];
     #initialized = false;
     #settings: DndScheduleSettings | null = null;
-    #getNotifd: () => {dontDisturb: boolean} | null;
+    #getNotifd: () => NotifdDnd | null;
+    #notifdWatch: {notifd: NotifdDnd; id: number} | null = null;
     #currentHour: () => number;
     #startTimer: (callback: () => void) => () => void;
     #stopTimer: (() => void) | null = null;
@@ -112,11 +119,18 @@ export default class DndService extends Object {
 
         // The registered dependency has already resolved Notifd. Read its
         // baseline before enabling the schedule so it cannot overwrite the
-        // first boundary write in a later idle callback.
+        // first boundary write in a later idle callback, then follow external
+        // changes (another client, notifd itself) instead of going stale.
         const notifd = this.#getNotifd();
         if (notifd) {
             this.#dnd = notifd.dontDisturb;
             this.notify('dnd');
+            this.#notifdWatch = {
+                notifd,
+                id: notifd.connect('notify::dont-disturb', () =>
+                    this.#adoptNotifd(notifd.dontDisturb)
+                ),
+            };
         }
 
         const syncSchedule = () => this.#syncSchedule();
@@ -174,6 +188,15 @@ export default class DndService extends Object {
         if (restore !== null) this.#setDnd(restore);
     }
 
+    /** An external change is a manual change; our own writes echo back equal and are ignored. */
+    #adoptNotifd(v: boolean): void {
+        if (this.#dnd === v) return;
+        this.#lastSet = null;
+        this.#dnd = v;
+        logger.info('dnd', `DND ${v ? 'enabled' : 'disabled'} externally`);
+        this.notify('dnd');
+    }
+
     #syncToNotifd(v: boolean): void {
         const notifd = this.#getNotifd();
         if (notifd) {
@@ -186,6 +209,8 @@ export default class DndService extends Object {
             unsub();
         }
         this.#subscriptions = [];
+        this.#notifdWatch?.notifd.disconnect(this.#notifdWatch.id);
+        this.#notifdWatch = null;
         this.#stopSchedule();
         this.#settings = null;
         this.#initialized = false;

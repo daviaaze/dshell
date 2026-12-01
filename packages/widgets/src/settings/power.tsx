@@ -1,13 +1,16 @@
 import Adw from 'gi://Adw?version=1';
+import Gio from 'gi://Gio?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger from '@shade/core/logger';
+import {readDBusProperty} from '@shade/core/gio';
 import {Process} from '@shade/core/process';
 import {createState} from 'gnim';
 import {errorMessage} from './errorMessage';
 
 const LOG_TAG = 'settings-power';
-const LOGIND_MANAGER =
-    'org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager';
+const LOGIND_NAME = 'org.freedesktop.login1';
+const LOGIND_PATH = '/org/freedesktop/login1';
+const LOGIND_INTERFACE = 'org.freedesktop.login1.Manager';
 
 const ACTIONS = ['poweroff', 'reboot', 'suspend', 'hibernate', 'lock', 'nothing'] as const;
 type PowerAction = (typeof ACTIONS)[number];
@@ -20,11 +23,15 @@ const ACTION_LABELS: Record<PowerAction, string> = {
     nothing: 'Não fazer nada',
 };
 
-const getLogindConfig = (key: string, fallback: PowerAction): PowerAction => {
+const getLogindConfig = async (key: string, fallback: PowerAction): Promise<PowerAction> => {
     try {
-        const output = Process.exec(`busctl get-property ${LOGIND_MANAGER} ${key}`);
-        const match = output.match(/s "([^"]+)"/);
-        const value = match ? match[1] : fallback;
+        const value = await readDBusProperty<string>(
+            Gio.DBus.system,
+            LOGIND_NAME,
+            LOGIND_PATH,
+            LOGIND_INTERFACE,
+            key
+        );
         return ACTIONS.includes(value as PowerAction) ? (value as PowerAction) : fallback;
     } catch {
         return fallback;
@@ -37,8 +44,18 @@ const setLogindConfig = async (
     value: PowerAction,
     previous: PowerAction
 ): Promise<void> => {
-    await Process.execAsync(`pkexec busctl set-property ${LOGIND_MANAGER} ${key} s "${value}"`);
-    if (getLogindConfig(key, previous) !== value) {
+    await Process.execAsyncv([
+        'pkexec',
+        'busctl',
+        'set-property',
+        LOGIND_NAME,
+        LOGIND_PATH,
+        LOGIND_INTERFACE,
+        key,
+        's',
+        value,
+    ]);
+    if ((await getLogindConfig(key, previous)) !== value) {
         throw new Error('O sistema não aceitou a alteração.');
     }
 };
@@ -58,14 +75,24 @@ export default () => {
         property: string;
         fallback: PowerAction;
     }) => {
-        let applied = getLogindConfig(property, fallback);
-        let reverting = false;
+        let applied = fallback;
+        let reverting = true;
         return (
             <Adw.ComboRow
                 title={title}
                 subtitle={subtitle}
                 model={actionModel}
+                sensitive={false}
                 selected={ACTIONS.indexOf(applied)}
+                ref={(row) => {
+                    // The row appears at once; logind's value arrives without blocking the shell.
+                    getLogindConfig(property, fallback).then((current) => {
+                        applied = current;
+                        row.selected = ACTIONS.indexOf(current);
+                        row.sensitive = true;
+                        reverting = false;
+                    });
+                }}
                 onNotifySelected={(row) => {
                     const action = ACTIONS[row.selected];
                     if (reverting || !action || action === applied) return;

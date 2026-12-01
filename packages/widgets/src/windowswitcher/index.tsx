@@ -13,6 +13,7 @@ import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {type Accessor, bind, computed, createState, For, onCleanup, type Setter} from 'gnim';
 import {
     OPAQUE_SURFACE_CSS,
+    TRANSPARENT_SURFACE_CSS,
     SURFACE_EDGE_GAP,
     SURFACE_PADDING,
     SURFACE_SPACING,
@@ -267,7 +268,7 @@ export default () => {
                 Astal.WindowAnchor.RIGHT
             }
             monitor={focusedMonitor.as((m) => monitorIndexFromHyprland(m))}
-            css="background-color: transparent;"
+            css={TRANSPARENT_SURFACE_CSS}
         >
             <Gtk.Box
                 ref={(self) => {

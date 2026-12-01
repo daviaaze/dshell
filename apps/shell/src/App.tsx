@@ -4,7 +4,7 @@ import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import logger from '@shade/core/logger';
+import logger, {guard} from '@shade/core/logger';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {setApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
@@ -66,7 +66,11 @@ export class ShadeShell extends Adw.Application {
     private bootstrapUi() {
         this.initIcons();
 
-        this.#rootDisposers = boot(this);
+        try {
+            this.#rootDisposers = boot(this);
+        } catch (e) {
+            logger.error('app', 'bootstrapUi failed:', e);
+        }
     }
 
     #rootDisposers: (() => void)[] = [];
@@ -77,9 +81,9 @@ export class ShadeShell extends Adw.Application {
     #teardown(): void {
         if (this.#disposed) return;
         this.#disposed = true;
-        this.#rootDisposers.forEach((d) => d());
+        for (const dispose of this.#rootDisposers) guard('app', 'widget dispose', dispose);
         this.#rootDisposers = [];
-        ServiceRegistry.get_default().disposeAll();
+        guard('app', 'service disposeAll', () => ServiceRegistry.get_default().disposeAll());
     }
 }
 

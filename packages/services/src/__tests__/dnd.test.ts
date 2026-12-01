@@ -32,6 +32,8 @@ interface Fixture {
     activeTimers: number;
     timerStarts: number;
     tick(hour?: number): void;
+    external(value: boolean): void;
+    readonly listeners: number;
     restart(): Gio.Settings;
     dispose(): void;
 }
@@ -47,34 +49,60 @@ function fixture(options: FixtureOptions = {}): Fixture {
     let hour = options.hour ?? 12;
     let nativeDnd = options.dnd ?? false;
     const writes: boolean[] = [];
+    const listeners = new Set<() => void>();
     const daemon = {
-        get dontDisturb() { return nativeDnd; },
+        get dontDisturb() {
+            return nativeDnd;
+        },
         set dontDisturb(value: boolean) {
             nativeDnd = value;
             writes.push(value);
+            for (const listener of [...listeners]) listener();
+        },
+        connect(_signal: string, callback: () => void) {
+            listeners.add(callback);
+            return listeners.size;
+        },
+        disconnect(_id: number) {
+            listeners.clear();
         },
     };
     const timers = new Set<() => void>();
     let timerStarts = 0;
     const dependencies = {
-        getNotifd: () => options.daemonAvailable === false ? null : daemon,
+        getNotifd: () => (options.daemonAvailable === false ? null : daemon),
         currentHour: () => hour,
         startTimer(callback: () => void) {
             timerStarts++;
             timers.add(callback);
-            return () => { timers.delete(callback); };
+            return () => {
+                timers.delete(callback);
+            };
         },
     };
     let service = new DndService(dependencies);
     service.init(settings);
 
     return {
-        get service() { return service; },
+        get service() {
+            return service;
+        },
         settings,
+        get listeners() {
+            return listeners.size;
+        },
+        external(value: boolean) {
+            nativeDnd = value;
+            for (const listener of [...listeners]) listener();
+        },
         raw,
         writes,
-        get activeTimers() { return timers.size; },
-        get timerStarts() { return timerStarts; },
+        get activeTimers() {
+            return timers.size;
+        },
+        get timerStarts() {
+            return timerStarts;
+        },
         tick(nextHour = hour) {
             hour = nextHour;
             for (const callback of timers) callback();
@@ -257,6 +285,30 @@ describe('persistent Do Not Disturb schedule', () => {
             f.tick(22);
             expect(f.service.dnd).toBe(true);
             expect(f.writes).toEqual([]);
+        });
+    });
+
+    it('follows external native DND changes as manual changes without echoing writes back', () => {
+        withFixture({hour: 12, enabled: true}, (f) => {
+            f.external(true);
+            expect(f.service.dnd).toBe(true);
+            expect(f.writes).toEqual([]);
+            // Own writes echo through the native notification and stay single.
+            f.service.dnd = false;
+            expect(f.writes).toEqual([false]);
+            // A schedule boundary after the external change still applies once.
+            f.tick(22);
+            expect(f.service.dnd).toBe(true);
+            expect(f.writes).toEqual([false, true]);
+        });
+    });
+
+    it('stops following the daemon after disposal', () => {
+        withFixture({}, (f) => {
+            f.service.dispose();
+            expect(f.listeners).toBe(0);
+            f.external(true);
+            expect(f.service.dnd).toBe(false);
         });
     });
 });

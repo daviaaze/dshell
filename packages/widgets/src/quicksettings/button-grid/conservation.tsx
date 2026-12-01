@@ -12,9 +12,9 @@ export default (): QuickButton => {
     if (conservationSupported()) onCleanup(startConservationMonitor());
 
     return {
-        visible: conservationSupported,
         widget: (
             <QuickControlButton
+                visible={conservationSupported}
                 intent="toggle"
                 active={conservationEnabled}
                 icon={conservationEnabled.as((enabled) =>

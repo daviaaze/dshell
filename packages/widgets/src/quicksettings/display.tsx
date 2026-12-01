@@ -2,10 +2,13 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import LayoutService, {type OutputInfo} from '@shade/services/display/layouts';
+import LayoutService from '@shade/services/display/layouts';
 import type {DisplayMode} from '@shade/services/display/modes';
+import type {OutputInfo} from '@shade/services/display/types';
 import Clock from '@shade/services/time/clock';
-import {bind, computed, effect, For, onCleanup, With} from 'gnim';
+import {type Accessor, bind, computed, createState, effect, For, onCleanup, With} from 'gnim';
+import logger from '@shade/core/logger';
+import {errorMessage} from '../settings/errorMessage';
 import {setAccessibleName} from '../common/iconButton';
 import {QuickControlButton} from '../common/quickControlButton';
 
@@ -231,7 +234,19 @@ class DisplayFocusController {
     }
 }
 
-function ModeChooser({service, focus}: {service: LayoutService; focus: DisplayFocusController}) {
+type ErrorReporter = (what: string) => (cause: unknown) => void;
+
+function ModeChooser({
+    service,
+    focus,
+    onStart,
+    onError,
+}: {
+    service: LayoutService;
+    focus: DisplayFocusController;
+    onStart: () => void;
+    onError: ErrorReporter;
+}) {
     const modes = bind(service, 'availableDisplayModes');
     const displayMode = bind(service, 'displayMode');
     const outputs = bind(service, 'monitors');
@@ -262,9 +277,12 @@ function ModeChooser({service, focus}: {service: LayoutService; focus: DisplayFo
                                             ? 'Espelha todas as telas conectadas; diferenças de resolução podem redimensionar a imagem.'
                                             : undefined
                                     }
-                                    onClicked={() =>
-                                        void service.previewMode(mode).catch(() => undefined)
-                                    }
+                                    onClicked={() => {
+                                        onStart();
+                                        service
+                                            .previewMode(mode)
+                                            .catch(onError('Pré-visualizar modo'));
+                                    }}
                                 >
                                     <Adw.ButtonContent
                                         iconName="video-display-symbolic"
@@ -296,7 +314,15 @@ function ModeChooser({service, focus}: {service: LayoutService; focus: DisplayFo
     );
 }
 
-function SavedLayoutChoices({service}: {service: LayoutService}) {
+function SavedLayoutChoices({
+    service,
+    onStart,
+    onError,
+}: {
+    service: LayoutService;
+    onStart: () => void;
+    onError: ErrorReporter;
+}) {
     const current = bind(service, 'current');
     const names = bind(service, 'names');
     return (
@@ -316,7 +342,9 @@ function SavedLayoutChoices({service}: {service: LayoutService}) {
                         actionLabel="Pré-visualizar layout salvo"
                         onClick={() => {
                             const layout = service.get(name);
-                            if (layout) void service.preview(layout).catch(() => undefined);
+                            if (!layout) return;
+                            onStart();
+                            service.preview(layout).catch(onError('Pré-visualizar layout'));
                         }}
                     />
                 )}
@@ -325,7 +353,13 @@ function SavedLayoutChoices({service}: {service: LayoutService}) {
     );
 }
 
-function ConnectedOutputChoices({service}: {service: LayoutService}) {
+function ConnectedOutputChoices({
+    service,
+    onError,
+}: {
+    service: LayoutService;
+    onError: ErrorReporter;
+}) {
     const outputs = bind(service, 'monitors');
     return (
         <Adw.PreferencesGroup title="Monitores" visible={outputs.as((items) => items.length > 0)}>
@@ -364,8 +398,9 @@ function ConnectedOutputChoices({service}: {service: LayoutService}) {
                                         .then((applied) => {
                                             if (!applied) self.active = monitor.enabled;
                                         })
-                                        .catch(() => {
+                                        .catch((cause) => {
                                             self.active = monitor.enabled;
+                                            onError('Alternar monitor')(cause);
                                         });
                                 }}
                             />
@@ -380,11 +415,19 @@ function ConnectedOutputChoices({service}: {service: LayoutService}) {
 function PreviewControls({
     service,
     focus,
+    actionError,
+    onStart,
+    onError,
 }: {
     service: LayoutService;
     focus: DisplayFocusController;
+    actionError: Accessor<string>;
+    onStart: () => void;
+    onError: ErrorReporter;
 }) {
     const pending = bind(service, 'pending');
+    const serviceError = bind(service, 'error');
+    const shownError = computed(() => actionError() || (serviceError() ?? ''));
     const time = Clock.get_default().time;
     const countdown = computed(() => {
         const deadline = pending();
@@ -401,18 +444,24 @@ function PreviewControls({
                 <Gtk.Button
                     label="Manter"
                     hexpand
-                    onClicked={() => void service.confirm().catch(() => false)}
+                    onClicked={() => {
+                        onStart();
+                        service.confirm().catch(onError('Confirmar alterações'));
+                    }}
                 />
                 <Gtk.Button
                     ref={(self) => focus.attachRevertButton(self)}
                     label="Reverter"
                     hexpand
-                    onClicked={() => void service.revert().catch(() => undefined)}
+                    onClicked={() => {
+                        onStart();
+                        service.revert().catch(onError('Reverter alterações'));
+                    }}
                 />
             </Gtk.Box>
             <Gtk.Label
-                visible={bind(service, 'error').as((error) => error !== null)}
-                label={bind(service, 'error').as((error) => error ?? '')}
+                visible={shownError.as((message) => message.length > 0)}
+                label={shownError}
                 wrap
                 xalign={0}
                 cssClasses={['error']}
@@ -424,6 +473,11 @@ function PreviewControls({
 export const DisplaySection = () => {
     const service = LayoutService.get_default();
     const focus = new DisplayFocusController(service);
+    const [actionError, setActionError] = createState('');
+    const onError = (what: string) => (cause: unknown) => {
+        logger.warn('quicksettings-display', `${what} failed:`, cause);
+        setActionError(`${what}: ${errorMessage(cause)}`);
+    };
 
     return (
         <Gtk.Box
@@ -437,10 +491,25 @@ export const DisplaySection = () => {
                 wrap
                 cssClasses={['caption']}
             />
-            <ModeChooser service={service} focus={focus} />
-            <SavedLayoutChoices service={service} />
-            <ConnectedOutputChoices service={service} />
-            <PreviewControls service={service} focus={focus} />
+            <ModeChooser
+                service={service}
+                focus={focus}
+                onStart={() => setActionError('')}
+                onError={onError}
+            />
+            <SavedLayoutChoices
+                service={service}
+                onStart={() => setActionError('')}
+                onError={onError}
+            />
+            <ConnectedOutputChoices service={service} onError={onError} />
+            <PreviewControls
+                service={service}
+                focus={focus}
+                actionError={actionError}
+                onStart={() => setActionError('')}
+                onError={onError}
+            />
         </Gtk.Box>
     );
 };

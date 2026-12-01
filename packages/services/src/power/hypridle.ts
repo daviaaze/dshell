@@ -2,6 +2,7 @@ import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
+import {Timeout} from '@shade/core/timeout';
 import {generalSettings} from '@shade/core/settings/general.gschema';
 import type {Accessor} from 'gnim';
 import {Object as GObject, property, register} from 'gnim/gobject';
@@ -39,6 +40,12 @@ const NOTIFY: Record<PropKey, string> = {
 
 const PROP_KEYS = Object.keys(NOTIFY) as PropKey[];
 
+/** Delay before the first restart of a crashed hypridle; doubles per consecutive crash. */
+const CRASH_BACKOFF_MS = 1000;
+const MAX_CRASH_RESTARTS = 3;
+/** An instance that ran this long counts as healthy: its crash does not add to the streak. */
+const HEALTHY_UPTIME_US = 60_000_000;
+
 /** A prop's GSettings key: how to read it and write it back. */
 interface Binding {
     read: () => PropValue;
@@ -67,6 +74,8 @@ export default class Hypridle extends GObject {
     #bindings: Record<PropKey, Binding> | null = null;
     #process: Process | null = null;
     #runtime: HypridleRuntime = {};
+    #crashRestart = new Timeout();
+    #crashRestarts = 0;
 
     // ── GObject property accessors ────────────────────────────────────
 
@@ -243,7 +252,12 @@ export default class Hypridle extends GObject {
 
     #apply() {
         try {
-            if (!(this.#runtime.available ?? this.available)) return;
+            this.#crashRestarts = 0;
+            if (!(this.#runtime.available ?? this.available)) {
+                // The binary went away under a running instance: stop it rather than leave it orphaned.
+                if (this.#process) this.stop();
+                return;
+            }
             if (this.#values.enabled) {
                 if (this.#runtime.writeConfig) this.#runtime.writeConfig();
                 else this.#writeConfig();
@@ -271,7 +285,11 @@ export default class Hypridle extends GObject {
         });
     }
 
+    #restartGeneration = 0;
+
     #restart() {
+        const generation = ++this.#restartGeneration;
+        this.#crashRestart.cancel();
         if (this.#process) {
             try {
                 this.#process.kill();
@@ -280,21 +298,70 @@ export default class Hypridle extends GObject {
             }
             this.#process = null;
         }
+        // pkill must finish before the new instance starts, or it would kill that one too.
+        void this.#killStray().then(() => {
+            if (generation !== this.#restartGeneration) return;
+            // The new instance starts with a clean idle state: undo a dim the old one left.
+            restoreDimmedBrightness();
+            this.#spawn();
+        });
+    }
+
+    #spawn() {
         try {
-            Process.exec('pkill -x hypridle');
-        } catch (e) {
-            logger.debug('hypridle', 'pkill skipped (hypridle not running):', e);
-        }
-        // The new instance starts with a clean idle state: undo a dim the old one left.
-        restoreDimmedBrightness();
-        try {
-            this.#process = Process.subprocessv(['hypridle', '-c', HYPRIDLE_CONFIG_PATH]);
+            const process = Process.subprocessv(['hypridle', '-c', HYPRIDLE_CONFIG_PATH]);
+            const startedAt = GLib.get_monotonic_time();
+            this.#process = process;
+            process.connect('exit', (_process, code, signaled) =>
+                this.#onExit(process, code, signaled, startedAt)
+            );
         } catch (e) {
             logger.error('hypridle', 'failed to start:', e);
         }
     }
 
+    /** An exit of the current instance that we did not cause: restart with backoff, a bounded number of times. */
+    #onExit(process: Process, code: number, signaled: boolean, startedAt: number) {
+        // Replaced or killed on purpose: #restart/#stop already cleared #process.
+        if (this.#process !== process) return;
+        this.#process = null;
+        logger.warn('hypridle', `exited unexpectedly (${signaled ? 'signal' : 'status'} ${code})`);
+        if (GLib.get_monotonic_time() - startedAt >= HEALTHY_UPTIME_US) this.#crashRestarts = 0;
+        if (this.#crashRestarts >= MAX_CRASH_RESTARTS) {
+            logger.error(
+                'hypridle',
+                'crashing repeatedly; idle management stays off until the next settings change'
+            );
+            return;
+        }
+        const delay = CRASH_BACKOFF_MS * 2 ** this.#crashRestarts++;
+        this.#crashRestart.start(delay, () => {
+            if (this.#values.enabled && (this.#runtime.available ?? this.available))
+                this.#restart();
+        });
+    }
+
+    #killQueue: Promise<void> = Promise.resolve();
+
+    /**
+     * Kill leftover instances (e.g. from a previous shell run); exit 1 means none were running.
+     * Calls are serialized so a stop's pkill cannot land on a later restart's new process.
+     */
+    #killStray(): Promise<void> {
+        this.#killQueue = this.#killQueue.then(async () => {
+            try {
+                await Process.execAsyncv(['pkill', '-x', 'hypridle'], true);
+            } catch (e) {
+                logger.debug('hypridle', 'pkill skipped (hypridle not running):', e);
+            }
+        });
+        return this.#killQueue;
+    }
+
     #stop() {
+        this.#restartGeneration++;
+        this.#crashRestart.cancel();
+        this.#crashRestarts = 0;
         if (this.#process) {
             try {
                 this.#process.kill();
@@ -303,11 +370,7 @@ export default class Hypridle extends GObject {
             }
             this.#process = null;
         }
-        try {
-            Process.exec('pkill -x hypridle');
-        } catch {
-            /* ok */
-        }
+        void this.#killStray();
         restoreDimmedBrightness();
         deleteHypridleConfig();
     }

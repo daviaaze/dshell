@@ -25,9 +25,18 @@ export interface RecorderHooks {
     /** Show the recording boundary for a global-compositor geometry. */
     showBoundary(geometry: BoundaryGeometry): void;
     hideBoundary(): void;
-    /** Fired whenever `recording` or `elapsed` changes (GObject notify). */
+    /** Fired when `recording` changes (start, stop, failed spawn): also refreshes `elapsed`. */
     notifyState(): void;
+    /** Fired by the 1 s timer: only `elapsed` changed. */
+    notifyElapsed(): void;
 }
+
+/**
+ * Recorder lifecycle. `spawning` covers the synchronous window between
+ * accepting a start and owning a process; `stopping` is a user-requested stop
+ * awaiting the process exit (also tells the exit handler this was no crash).
+ */
+type RecorderState = 'idle' | 'spawning' | 'recording' | 'stopping';
 
 /**
  * Screen-recording pipeline: backend resolution, process lifecycle,
@@ -39,16 +48,15 @@ export interface RecorderHooks {
 export class Recorder {
     #hooks: RecorderHooks;
 
-    #recording = false;
+    #state: RecorderState = 'idle';
     #process: Process | null = null;
+    #exitHandlerId = 0;
     #startTime = 0;
     #file = '';
     #durationTimer: number | null = null;
     #elapsed = 0;
-    // Recording lifecycle: stop flag + resolved backend name, used by the
-    // exit handler to distinguish a user-requested stop from a crash and to
-    // report the correct backend in notifications.
-    #stopRequested = false;
+    // Resolved backend name, used by the exit handler to report the correct
+    // backend in notifications; `#isRetry` marks the wf-recorder fallback.
     #isRetry = false;
     #backendName = '';
 
@@ -57,7 +65,7 @@ export class Recorder {
     }
 
     get recording(): boolean {
-        return this.#recording;
+        return this.#state === 'recording' || this.#state === 'stopping';
     }
 
     get elapsed(): number {
@@ -65,7 +73,7 @@ export class Recorder {
     }
 
     toggle() {
-        if (this.#recording) {
+        if (this.recording) {
             this.stop();
         } else {
             this.start();
@@ -76,7 +84,7 @@ export class Recorder {
         options: {geometry?: BoundaryGeometry; output?: string} = {},
         forceBackend?: RecorderBackend
     ) {
-        if (this.#recording || captureBlocked()) return;
+        if (this.#state !== 'idle' || captureBlocked()) return;
 
         const settings = getScreenCaptureSettings();
         const pref = forceBackend ?? (settings.recorderBackend() as RecorderBackend);
@@ -103,24 +111,28 @@ export class Recorder {
         publishCapture({state: 'busy', kind: 'recording'});
         logger.info('screenshot', `starting ${backendName} with args: ${args.join(' ')}`);
 
+        this.#state = 'spawning';
         const proc = this.#spawn(args, backendName);
-        if (!proc) return;
+        if (!proc) {
+            this.#state = 'idle';
+            return;
+        }
 
         this.#initState(proc, filename, backendName, forceBackend);
         this.#startDurationTimer();
-
-        notify('Recording started', filename, 'media-record-symbolic');
 
         if (options.geometry && settings.showRecordingBoundary()) {
             this.#hooks.showBoundary(options.geometry);
         }
 
-        proc.connect('exit', () => this.#onExit(proc, options, backend, pref));
+        this.#exitHandlerId = proc.connect('exit', () =>
+            this.#onExit(proc, options, backend, pref)
+        );
     }
 
     stop() {
-        if (!this.#process) return;
-        this.#stopRequested = true;
+        if (!this.#process || !this.recording) return;
+        this.#state = 'stopping';
         try {
             this.#process.signal(2);
         } catch (e) {
@@ -136,19 +148,22 @@ export class Recorder {
         }
     }
 
+    /** Ask the recorder to stop and forget it: no result is published after dispose. */
     dispose() {
         if (this.#durationTimer) {
             GLib.Source.remove(this.#durationTimer);
             this.#durationTimer = null;
         }
-        if (this.#process) {
-            this.#stopRequested = true;
-            try {
-                this.#process.signal(2);
-            } catch {
-                /* process may already be dead */
-            }
-            this.#process = null;
+        const proc = this.#process;
+        this.#process = null;
+        this.#state = 'idle';
+        if (!proc) return;
+        proc.disconnect(this.#exitHandlerId);
+        this.#exitHandlerId = 0;
+        try {
+            proc.signal(2);
+        } catch {
+            /* process may already be dead */
         }
     }
 
@@ -179,8 +194,7 @@ export class Recorder {
         backendName: string,
         forceBackend: RecorderBackend | undefined
     ) {
-        this.#recording = true;
-        this.#stopRequested = false;
+        this.#state = 'recording';
         this.#isRetry = forceBackend !== undefined;
         this.#file = filename;
         this.#startTime = Date.now();
@@ -193,8 +207,8 @@ export class Recorder {
     #startDurationTimer() {
         this.#durationTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
             this.#elapsed = Math.floor((Date.now() - this.#startTime) / 1000);
-            this.#hooks.notifyState();
-            return this.#recording;
+            this.#hooks.notifyElapsed();
+            return this.recording;
         });
     }
 
@@ -204,10 +218,12 @@ export class Recorder {
         backend: RecorderBackend,
         pref: RecorderBackend
     ) {
+        if (proc !== this.#process) return;
         const durationMs = Date.now() - this.#startTime;
         const durationStr = formatDuration(durationMs);
-        const success = this.#stopRequested || durationMs >= 1000;
+        const success = this.#state === 'stopping' || durationMs >= 1000;
         const name = this.#backendName || '';
+        this.#exitHandlerId = 0;
 
         if (
             !success &&
@@ -220,6 +236,12 @@ export class Recorder {
                 `${name} exited after ${durationMs}ms; retrying with wf-recorder`
             );
             this.#reset();
+            if (captureBlocked()) {
+                // start() would refuse silently and leave the busy feedback stuck.
+                publishCapture({state: 'idle'});
+                this.#hooks.notifyState();
+                return;
+            }
             this.start(options, RecorderBackend.WF_RECORDER);
             return;
         }
@@ -252,8 +274,7 @@ export class Recorder {
     }
 
     #reset() {
-        this.#recording = false;
-        this.#stopRequested = false;
+        this.#state = 'idle';
         if (this.#durationTimer) {
             GLib.Source.remove(this.#durationTimer);
             this.#durationTimer = null;

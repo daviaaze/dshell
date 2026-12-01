@@ -9,9 +9,6 @@ import ShellState from '../../state/shellState';
 import LayoutService, {
     type DisplayAdapter,
     type DisplaySnapshot,
-    type Layout,
-    type MonitorSpec,
-    type OutputInfo,
     parseHyprlandSnapshot,
 } from '../layouts';
 import {
@@ -22,6 +19,7 @@ import {
     resolveAutoRightPositions,
     setLayoutOutputEnabled,
 } from '../modes';
+import type {Layout, MonitorSpec, OutputInfo} from '../types';
 
 type Deferred = {promise: Promise<void>; resolve: () => void};
 

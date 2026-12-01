@@ -176,45 +176,6 @@ export class Process extends Object {
     }
 
     /**
-     * Execute a command synchronously.
-     * The first element of the vector is executed with the remaining
-     * elements as the argument list.
-     *
-     * @param silenceStderr Discard stderr instead of piping it
-     *   (for commands that spam harmless diagnostics, e.g. pw-dump).
-     *   Do NOT use shell redirection like `2>/dev/null`: exec is not
-     *   run through a shell, so it would be passed as a literal argument.
-     * @throws stderr, or the exit status if stderr was silenced
-     * @return stdout of the subprocess
-     */
-    static execv(cmd: string[], silenceStderr = false) {
-        const process = Gio.Subprocess.new(
-            cmd,
-            (silenceStderr ? Gio.SubprocessFlags.STDERR_SILENCE : Gio.SubprocessFlags.STDERR_PIPE) |
-                Gio.SubprocessFlags.STDOUT_PIPE
-        );
-
-        const [, out, err] = process.communicate_utf8(null, null);
-        if (process.get_successful()) {
-            return (out ?? '').trim();
-        } else {
-            throw new Error(err ?? `exited with status ${process.get_exit_status()}`);
-        }
-    }
-
-    /**
-     * Execute a command synchronously.
-     * The command is parsed using {@link GLib.shell_parse_argv}.
-     *
-     * @throws stderr
-     * @return stdout of the subprocess
-     */
-    static exec(cmd: string, opts: {silenceStderr?: boolean} = {}) {
-        const [, argv] = GLib.shell_parse_argv(cmd);
-        return Process.execv(argv!, opts.silenceStderr);
-    }
-
-    /**
      * Execute a command asynchronously.
      * The first element of the vector is executed with the remaining
      * elements as the argument list.
@@ -284,24 +245,10 @@ export class Process extends Object {
 
     /**
      * Try to find a binary in PATH, falling back to the name itself.
+     * Resolved in-process: callers run on the main loop (recording start, area selection).
      */
     static findBinary(name: string): string {
-        try {
-            return Process.exec(`which ${name}`);
-        } catch {
-            return name;
-        }
-    }
-
-    /**
-     * Execute a command via pkexec (polkit privilege escalation).
-     * The command must have a matching polkit action defined.
-     *
-     * @throws stderr if pkexec fails or auth is denied
-     * @return stdout of the subprocess
-     */
-    static pkexec(cmd: string): string {
-        return Process.exec(`pkexec ${cmd}`);
+        return GLib.find_program_in_path(name) ?? name;
     }
 
     /**
@@ -345,11 +292,6 @@ export function subprocess(
     proc.connect('stdout', (_, stdout: string) => out(stdout));
     proc.connect('stderr', (_, stderr: string) => err(stderr));
     return proc;
-}
-
-/** @throws {Error} Throws stderr */
-export function exec(cmd: string | string[]) {
-    return Array.isArray(cmd) ? Process.execv(cmd) : Process.exec(cmd);
 }
 
 export function execAsync(cmd: string | string[]): Promise<string> {

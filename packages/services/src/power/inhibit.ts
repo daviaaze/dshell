@@ -225,4 +225,9 @@ export default class Inhibit extends Object {
     }
 }
 
-defineService({name: 'Inhibit', service: Inhibit.get_default(), initArgs: (ctx) => [ctx.app]});
+defineService({
+    name: 'Inhibit',
+    service: Inhibit.get_default(),
+    dependsOn: ['Hypridle'],
+    initArgs: (ctx) => [ctx.app],
+});

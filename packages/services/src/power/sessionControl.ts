@@ -3,19 +3,13 @@ import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
 import {Object, register} from 'gnim/gobject';
+import {callDBus} from '@shade/core/gio';
+import {sendNotification} from '../notifications/send';
 import {bus} from '../bus';
 import {defineService} from '@shade/core/define';
 
 function notifyError(title: string, message: string) {
-    Process.execAsyncv([
-        'notify-send',
-        '-a',
-        'shade-shell',
-        '-i',
-        'dialog-error-symbolic',
-        title,
-        message,
-    ]).catch((e) => logger.warn('session', 'error notification failed:', e));
+    sendNotification(title, message, 'dialog-error-symbolic');
 }
 
 function reportLogoutFailure(message: string) {
@@ -30,18 +24,18 @@ const POWER_ACTION_LABEL: Record<'PowerOff' | 'Reboot' | 'Suspend', string> = {
 };
 
 /** Terminate only the specified session; dependencies are injectable for tests. */
-export function logoutCurrentSession(
+export async function logoutCurrentSession(
     sessionId: string | null,
-    execute: (argv: string[]) => string = (argv) => Process.execv(argv),
+    execute: (argv: string[]) => Promise<string> = (argv) => Process.execAsyncv(argv),
     showError: (message: string) => void = reportLogoutFailure
-): boolean {
+): Promise<boolean> {
     let error: unknown;
     const id = sessionId?.trim();
     if (!id) {
         error = new Error('XDG_SESSION_ID is not set');
     } else {
         try {
-            execute(['loginctl', 'terminate-session', id]);
+            await execute(['loginctl', 'terminate-session', id]);
             return true;
         } catch (e) {
             error = e;
@@ -80,18 +74,15 @@ export default class SessionControl extends Object {
     }
 
     /** Change power state via systemd-logind on the system bus. */
-    #callLogind(method: 'PowerOff' | 'Reboot' | 'Suspend') {
+    async #callLogind(method: 'PowerOff' | 'Reboot' | 'Suspend') {
         try {
-            Gio.DBus.system.call_sync(
+            await callDBus(
+                Gio.DBus.system,
                 'org.freedesktop.login1',
                 '/org/freedesktop/login1',
                 'org.freedesktop.login1.Manager',
                 method,
-                new GLib.Variant('(b)', [false]),
-                null,
-                Gio.DBusCallFlags.NONE,
-                -1,
-                null
+                new GLib.Variant('(b)', [false])
             );
         } catch (e) {
             logger.error('session', `logind ${method} failed:`, e);
@@ -104,7 +95,7 @@ export default class SessionControl extends Object {
 
     /** Log out only the current XDG session via logind. */
     logout() {
-        logoutCurrentSession(GLib.getenv('XDG_SESSION_ID'));
+        void logoutCurrentSession(GLib.getenv('XDG_SESSION_ID'));
     }
 
     /** Suspend the system via logind. */

@@ -8,6 +8,7 @@ import {type BoundaryGeometry, visibleBoundaryEdges} from '@shade/services/captu
 import {monitors} from '@shade/services/monitoring/monitors';
 import {getScreenCaptureSettings} from '@shade/services/settings/screenCapture';
 import {bind, For, onCleanup} from 'gnim';
+import {TRANSPARENT_SURFACE_CSS} from '../common/surface';
 
 const BORDER_WIDTH = 3;
 const BORDER_ALPHA = 0.65;
@@ -27,7 +28,7 @@ export default () => {
                     gdkmonitor={monitor}
                     keymode={Astal.Keymode.NONE}
                     cssClasses={[]}
-                    css={'background-color: transparent;'}
+                    css={TRANSPARENT_SURFACE_CSS}
                     anchor={
                         Astal.WindowAnchor.TOP |
                         Astal.WindowAnchor.RIGHT |

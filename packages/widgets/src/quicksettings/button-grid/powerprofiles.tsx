@@ -72,10 +72,10 @@ export default (onOpen: (self: Gtk.Button) => void): QuickDetailButton => {
     const detail = <LinkedBox>{choices.map(({button}) => button)}</LinkedBox>;
 
     return {
-        visible: available,
         detail,
         widget: (
             <QuickControlButton
+                visible={available}
                 intent="action"
                 domain="Perfil de energia"
                 icon={iconName}

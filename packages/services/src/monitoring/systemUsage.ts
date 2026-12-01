@@ -193,12 +193,21 @@ function pushHistory(history: number[], value: number): number[] {
 
 const POLL_INTERVAL_PROCESSES = 2000;
 let pageSize: number | null = null;
+const AT_PAGESZ = 6;
 function getPageSize(): number {
     if (pageSize === null) {
+        pageSize = 4096;
         try {
-            pageSize = Number(Process.exec('getconf PAGESIZE')) || 4096;
+            // The kernel's auxiliary vector is an array of (type, value) 64-bit pairs.
+            const [, bytes] = GLib.file_get_contents('/proc/self/auxv');
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            for (let offset = 0; offset + 16 <= view.byteLength; offset += 16) {
+                if (Number(view.getBigUint64(offset, true)) !== AT_PAGESZ) continue;
+                pageSize = Number(view.getBigUint64(offset + 8, true)) || 4096;
+                break;
+            }
         } catch {
-            pageSize = 4096;
+            // Keep the 4 KiB default.
         }
     }
     return pageSize;

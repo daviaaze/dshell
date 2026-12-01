@@ -1,13 +1,16 @@
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
-import LayoutService, {type Layout, type OutputInfo} from '@shade/services/display/layouts';
+import LayoutService from '@shade/services/display/layouts';
 import {
     type DisplayMode,
     logicalMonitorSize,
     resolveAutoRightPositions,
     setLayoutOutputEnabled,
 } from '@shade/services/display/modes';
+import type {Layout, OutputInfo} from '@shade/services/display/types';
 import {monitorsSettings} from '@shade/services/settings/monitors.gschema';
+import logger from '@shade/core/logger';
+import {errorMessage} from './errorMessage';
 import {type Accessor, bind, computed, createState, For, onCleanup} from 'gnim';
 
 type Point = {x: number; y: number};
@@ -237,42 +240,49 @@ function normalizeDraft(layout: Layout, outputs: OutputInfo[]): Layout {
 function createPreviewActions(
     service: LayoutService,
     model: DraftModel,
+    setError: (message: string) => void,
     onConfirmed: (layout: Layout) => void
 ) {
     let previewKind: 'draft' | 'other' | null = null;
     let confirmInProgress = false;
 
+    // User-initiated service calls: log and surface the failure inline instead of swallowing it.
+    const attempt = async <T,>(what: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+        setError('');
+        try {
+            return await run();
+        } catch (cause) {
+            logger.warn('settings-displays', `${what} failed:`, cause);
+            setError(`${what}: ${errorMessage(cause)}`);
+            return fallback;
+        }
+    };
+
     const applyDraft = async () => {
         const submitted = cloneLayout(model.draft());
         if (hasIndependentOverlap(submitted, service.monitors)) return;
         const candidate = normalizeDraft(submitted, service.monitors);
-        const ok = await service.preview(candidate).catch(() => false);
+        const ok = await attempt('Aplicar layout', () => service.preview(candidate), false);
         if (!ok) return;
         previewKind = 'draft';
         if (sameLayout(model.draft(), submitted)) model.setIfChanged(candidate);
     };
     const previewMode = async (mode: DisplayMode) => {
-        const ok = await service.previewMode(mode).catch(() => false);
+        const ok = await attempt('Pré-visualizar modo', () => service.previewMode(mode), false);
         if (!ok) return;
         previewKind = 'other';
         model.setDraft(cloneLayout(service.captureLayout()));
         model.invalidate();
     };
     const previewProfile = async (layout: Layout) => {
-        const ok = await service.preview(layout).catch(() => false);
+        const ok = await attempt('Pré-visualizar layout', () => service.preview(layout), false);
         if (ok) previewKind = 'other';
     };
     const confirm = async () => {
         if (service.pending === null) return;
         confirmInProgress = true;
-        let confirmed = false;
-        try {
-            confirmed = await service.confirm();
-        } catch {
-            confirmed = false;
-        } finally {
-            confirmInProgress = false;
-        }
+        const confirmed = await attempt('Confirmar alterações', () => service.confirm(), false);
+        confirmInProgress = false;
         if (!confirmed) {
             if (service.pending === null) {
                 if (previewKind === 'other') model.replaceFromService();
@@ -282,13 +292,14 @@ function createPreviewActions(
         }
         try {
             onConfirmed(cloneLayout(service.captureLayout()));
-        } catch {
+        } catch (cause) {
             // A failed capture cannot make an unconfirmed preview appear saveable.
+            logger.warn('settings-displays', 'Failed to capture confirmed layout:', cause);
         }
         previewKind = null;
     };
     const revert = async () => {
-        await service.revert().catch(() => undefined);
+        await attempt('Reverter alterações', () => service.revert(), undefined);
     };
     const notifySignal = service.connect('notify', (_source, pspec) => {
         if (pspec.name === 'pending' && service.pending === null && !confirmInProgress) {
@@ -885,6 +896,9 @@ export default () => {
     let canvas: Gtk.DrawingArea | null = null;
     let confirmedDraft: Layout | null = null;
     const [saveEligible, setSaveEligible] = createState(false);
+    const [actionError, setActionError] = createState('');
+    const serviceError = bind(service, 'error');
+    const shownError = computed(() => actionError() || (serviceError() ?? ''));
     const model = createDraftModel(service, () => {
         setSaveEligible(false);
         canvas?.queue_draw();
@@ -896,7 +910,7 @@ export default () => {
             setSaveEligible(false);
         }
     };
-    const actions = createPreviewActions(service, model, (layout) => {
+    const actions = createPreviewActions(service, model, setActionError, (layout) => {
         model.setDraft(layout);
         confirmedDraft = cloneLayout(layout);
         setSaveEligible(true);
@@ -966,8 +980,8 @@ export default () => {
                     />
                 </Gtk.Box>
                 <Gtk.Label
-                    visible={bind(service, 'error').as((error) => error !== null)}
-                    label={bind(service, 'error').as((error) => error ?? '')}
+                    visible={shownError.as((message) => message.length > 0)}
+                    label={shownError}
                     wrap
                     xalign={0}
                     cssClasses={['error']}

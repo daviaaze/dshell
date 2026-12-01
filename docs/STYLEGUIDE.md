@@ -96,8 +96,8 @@ class plus `OPAQUE_SURFACE_CSS` from
 `@window_bg_color` / `@window_fg_color`), not a transparent layer
 window wrapped around a card. Native GTK popovers keep their `.background`
 class and arrow; the dock context menu is the intentional `hasArrow={false}`
-exception. Do not globally replace native card colors or flatten their
-shadows.
+exception. Do not globally replace native card colors; shadows are handled by
+the scoped rule below.
 
 Some layer windows are intentionally transparent, because the window is
 larger than what it draws or must let the desktop show through. In these the
@@ -468,7 +468,7 @@ Add both `.card` and `.activatable` to get hover/active states:
 
 `GtkButton` with `.card` gets this automatically.
 
-Shell cards and boxed preference groups keep Adwaita's native card ring, shadow, background, corners and interaction states. `style.ts` does not flatten them. Only shell panels that are not cards (for example the switcher container) suppress their own focus outline.
+Native cards and boxed lists keep Adwaita's background, corners and interaction states. Their blurred shadow is replaced by a flat 1px edge only inside layer-shell panels: boot adds `.shell-surface` to every `Astal.Window` and `style.ts` scopes the rule to it, because a layer surface is sized to its card and clips or smears the blur. Regular toplevels (the Settings window) keep the native shadow, so never put `box-shadow` overrides on `.card` globally. Shell panels that are not cards (for example the switcher container) suppress their own focus outline.
 
 ### Validation States
 

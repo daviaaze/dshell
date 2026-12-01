@@ -1,4 +1,4 @@
-import type {Layout, MonitorSpec, OutputInfo} from './layouts';
+import type {Layout, MonitorSpec, OutputInfo} from './types';
 
 export type DisplayMode = 'internal-only' | 'external-only' | 'extend' | 'duplicate';
 
