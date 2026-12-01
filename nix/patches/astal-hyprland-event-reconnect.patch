@@ -1,0 +1,173 @@
+diff --git a/src/hyprland.vala b/src/hyprland.vala
+index 103955b..c8a8254 100644
+--- a/src/hyprland.vala
++++ b/src/hyprland.vala
+@@ -129,6 +129,8 @@ namespace AstalHyprland {
+         public signal void monitor_removed(int id);
+ 
+         private SocketConnection socket2;
++        private uint reconnect_source = 0;
++        private uint reconnect_delay = 0;
+ 
+         private SocketConnection? connection(string socket) {
+             var path = RUN_DIR + "/hypr/" + HIS + "/." + socket + ".sock";
+@@ -144,6 +146,15 @@ namespace AstalHyprland {
+             stream.read_line_async.begin(Priority.DEFAULT, null, (_, res) => {
+                 try {
+                     var line = stream.read_line_async.end(res);
++                    if (line == null) {
++                        // EOF: Hyprland dropped the event socket (it disconnects
++                        // clients that fall behind). Re-arming this stream would
++                        // spin on EOF, and stopping would lose every later event.
++                        warning("Hyprland event socket closed; reconnecting");
++                        schedule_reconnect();
++                        return;
++                    }
++
+                     handle_event.begin(line, (_, res) => {
+                         try {
+                             handle_event.end(res);
+@@ -154,10 +165,143 @@ namespace AstalHyprland {
+                     watch_socket(stream);
+                 } catch (Error err) {
+                     critical(err.message);
++                    schedule_reconnect();
++                }
++            });
++        }
++
++        private void schedule_reconnect() {
++            if (reconnect_source != 0) return;
++            reconnect_delay = reconnect_delay == 0 ? 100 : uint.min(reconnect_delay * 2, 5000);
++            reconnect_source = Timeout.add(reconnect_delay, () => {
++                reconnect_source = 0;
++                reconnect();
++                return Source.REMOVE;
++            });
++        }
++
++        private void reconnect() {
++            if (socket2 != null) {
++                try {
++                    socket2.close(null);
++                } catch (Error err) {}
++            }
++
++            SocketConnection conn;
++            try {
++                var path = RUN_DIR + "/hypr/" + HIS + "/.socket2.sock";
++                conn = new SocketClient().connect(new UnixSocketAddress(path), null);
++            } catch (Error err) {
++                schedule_reconnect();
++                return;
++            }
++
++            socket2 = conn;
++            // Connect first so events raised during the resync stay buffered,
++            // then publish what changed while the socket was down.
++            resync.begin((_, res) => {
++                try {
++                    resync.end(res);
++                    GLib.message("Hyprland event socket reconnected");
++                } catch (Error err) {
++                    critical("could not resync after reconnecting: %s", err.message);
+                 }
++                reconnect_delay = 0;
++                watch_socket(new DataInputStream(conn.input_stream));
+             });
+         }
+ 
++        /** Diff live state against the caches and emit the signals the missed events would have. */
++        private async void resync() throws Error {
++            var mons = Json.from_string(yield message_async("j/monitors")).get_array();
++            var wrkspcs = Json.from_string(yield message_async("j/workspaces")).get_array();
++            var clnts = Json.from_string(yield message_async("j/clients")).get_array();
++
++            var live_mons = new HashTable<int, Json.Object>((i) => i, (a, b) => a == b);
++            foreach (var node in mons.get_elements()) {
++                var obj = node.get_object();
++                live_mons.insert((int)obj.get_int_member("id"), obj);
++            }
++            var live_wss = new HashTable<int, Json.Object>((i) => i, (a, b) => a == b);
++            foreach (var node in wrkspcs.get_elements()) {
++                var obj = node.get_object();
++                live_wss.insert((int)obj.get_int_member("id"), obj);
++            }
++            var live_clients = new HashTable<string, Json.Object>(str_hash, str_equal);
++            foreach (var node in clnts.get_elements()) {
++                var obj = node.get_object();
++                live_clients.insert(obj.get_string_member("address").replace("0x", ""), obj);
++            }
++
++            // removals
++            int[] gone_mons = {};
++            foreach (var id in _monitors.get_keys()) if (!live_mons.contains(id)) gone_mons += id;
++            foreach (var id in gone_mons) {
++                _monitors.get(id).removed();
++                _monitors.remove(id);
++                monitor_removed(id);
++            }
++            int[] gone_wss = {};
++            foreach (var id in _workspaces.get_keys()) if (!live_wss.contains(id)) gone_wss += id;
++            foreach (var id in gone_wss) {
++                _workspaces.get(id).removed();
++                _workspaces.remove(id);
++                workspace_removed(id);
++            }
++            string[] gone_clients = {};
++            foreach (var addr in _clients.get_keys()) if (!live_clients.contains(addr)) gone_clients += addr;
++            foreach (var addr in gone_clients) {
++                _clients.get(addr).removed();
++                _clients.remove(addr);
++                client_removed(addr);
++            }
++
++            // additions are created before syncing, since objects reference each other
++            Monitor[] new_mons = {};
++            foreach (var id in live_mons.get_keys()) {
++                if (_monitors.contains(id)) continue;
++                var mon = new Monitor();
++                _monitors.insert(id, mon);
++                new_mons += mon;
++            }
++            Workspace[] new_wss = {};
++            foreach (var id in live_wss.get_keys()) {
++                if (_workspaces.contains(id)) continue;
++                var ws = new Workspace();
++                _workspaces.insert(id, ws);
++                new_wss += ws;
++            }
++            Client[] new_clients = {};
++            foreach (var addr in live_clients.get_keys()) {
++                if (_clients.contains(addr)) continue;
++                var client = new Client();
++                _clients.insert(addr, client);
++                new_clients += client;
++            }
++
++            live_clients.foreach((addr, obj) => _clients.get(addr).sync(obj));
++            live_wss.foreach((id, obj) => _workspaces.get(id).sync(obj));
++            live_mons.foreach((id, obj) => {
++                _monitors.get(id).sync(obj);
++                if (obj.get_boolean_member("focused")) focused_monitor = _monitors.get(id);
++            });
++
++            foreach (var mon in new_mons) monitor_added(mon);
++            foreach (var ws in new_wss) workspace_added(ws);
++            foreach (var client in new_clients) client_added(client);
++
++            var active_ws = Json.from_string(yield message_async("j/activeworkspace")).get_object();
++            if (active_ws.has_member("id")) focused_workspace = get_workspace((int)active_ws.get_int_member("id"));
++            var active_client = Json.from_string(yield message_async("j/activewindow")).get_object();
++            focused_client = active_client.has_member("address")
++                ? get_client(active_client.get_string_member("address"))
++                : null;
++
++            if (gone_mons.length > 0 || new_mons.length > 0) notify_property("monitors");
++            if (gone_wss.length > 0 || new_wss.length > 0) notify_property("workspaces");
++            if (gone_clients.length > 0 || new_clients.length > 0) notify_property("clients");
++        }
++
+         private void write_socket(
+             string message,
+             out SocketConnection conn,

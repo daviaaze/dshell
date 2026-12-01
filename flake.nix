@@ -34,9 +34,10 @@
       astalNetwork = astal.packages.${system}.network.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-network-ap-key.patch ];
       });
-      # Stop re-arming the event-socket read on EOF; upstream spins forever on it.
+      # Hyprland drops event-socket clients that fall behind; upstream then spins on EOF.
+      # Reconnect and resync caches, emitting the add/remove signals missed meanwhile.
       astalHyprland = astal.packages.${system}.hyprland.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-hyprland-event-eof.patch ];
+        patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-hyprland-event-reconnect.patch ];
       });
       xdpHyprland = hyprlandPackages.xdg-desktop-portal-hyprland.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [
