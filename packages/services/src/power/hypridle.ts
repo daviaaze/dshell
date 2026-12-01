@@ -19,11 +19,25 @@ type PropKey = keyof HypridleConfig | 'enabled';
 /** All hypridle props are either boolean toggles or second-based timeouts. */
 type PropValue = boolean | number;
 
+/** The slice of Process the lifecycle uses; lets tests stand in for a real child. */
+interface HypridleChild {
+    kill(): void;
+    connect(signal: 'exit', cb: (child: never, code: number, signaled: boolean) => void): unknown;
+}
+
 interface HypridleRuntime {
     available?: boolean;
     writeConfig?: () => void;
     restart?: () => void;
     stop?: () => void;
+    /** Test seams for the crash-restart path; production uses the real ones. */
+    spawn?: (argv: string[]) => HypridleChild;
+    exec?: (argv: string[]) => Promise<unknown>;
+    timer?: Pick<Timeout, 'start' | 'cancel'>;
+    /** Monotonic clock in microseconds. */
+    now?: () => number;
+    restoreBrightness?: () => void;
+    deleteConfig?: () => void;
 }
 
 /** GObject notify name of each prop. */
@@ -72,9 +86,9 @@ export default class Hypridle extends GObject {
     };
 
     #bindings: Record<PropKey, Binding> | null = null;
-    #process: Process | null = null;
+    #process: HypridleChild | null = null;
     #runtime: HypridleRuntime = {};
-    #crashRestart = new Timeout();
+    #crashRestart: Pick<Timeout, 'start' | 'cancel'> = new Timeout();
     #crashRestarts = 0;
 
     // ── GObject property accessors ────────────────────────────────────
@@ -207,6 +221,7 @@ export default class Hypridle extends GObject {
         }
 
         this.#runtime = runtime;
+        if (runtime.timer) this.#crashRestart = runtime.timer;
 
         // Wire each GSettings accessor → this.#set() on change
         const bind = <T extends PropValue>(
@@ -302,17 +317,19 @@ export default class Hypridle extends GObject {
         void this.#killStray().then(() => {
             if (generation !== this.#restartGeneration) return;
             // The new instance starts with a clean idle state: undo a dim the old one left.
-            restoreDimmedBrightness();
+            (this.#runtime.restoreBrightness ?? restoreDimmedBrightness)();
             this.#spawn();
         });
     }
 
     #spawn() {
         try {
-            const process = Process.subprocessv(['hypridle', '-c', HYPRIDLE_CONFIG_PATH]);
-            const startedAt = GLib.get_monotonic_time();
+            const argv = ['hypridle', '-c', HYPRIDLE_CONFIG_PATH];
+            const process: HypridleChild =
+                this.#runtime.spawn?.(argv) ?? (Process.subprocessv(argv) as HypridleChild);
+            const startedAt = this.#now();
             this.#process = process;
-            process.connect('exit', (_process, code, signaled) =>
+            process.connect('exit', (_process: unknown, code: number, signaled: boolean) =>
                 this.#onExit(process, code, signaled, startedAt)
             );
         } catch (e) {
@@ -320,13 +337,17 @@ export default class Hypridle extends GObject {
         }
     }
 
+    #now(): number {
+        return this.#runtime.now?.() ?? GLib.get_monotonic_time();
+    }
+
     /** An exit of the current instance that we did not cause: restart with backoff, a bounded number of times. */
-    #onExit(process: Process, code: number, signaled: boolean, startedAt: number) {
+    #onExit(process: HypridleChild, code: number, signaled: boolean, startedAt: number) {
         // Replaced or killed on purpose: #restart/#stop already cleared #process.
         if (this.#process !== process) return;
         this.#process = null;
         logger.warn('hypridle', `exited unexpectedly (${signaled ? 'signal' : 'status'} ${code})`);
-        if (GLib.get_monotonic_time() - startedAt >= HEALTHY_UPTIME_US) this.#crashRestarts = 0;
+        if (this.#now() - startedAt >= HEALTHY_UPTIME_US) this.#crashRestarts = 0;
         if (this.#crashRestarts >= MAX_CRASH_RESTARTS) {
             logger.error(
                 'hypridle',
@@ -351,14 +372,12 @@ export default class Hypridle extends GObject {
         this.#killQueue = this.#killQueue.then(async () => {
             try {
                 // Only this shell's instance (matched on its config path), never another session's.
-                await Process.execAsyncv(
-                    [
-                        'pkill',
-                        '-f',
-                        `^hypridle -c ${GLib.regex_escape_string(HYPRIDLE_CONFIG_PATH, -1)}$`,
-                    ],
-                    true
-                );
+                const argv = [
+                    'pkill',
+                    '-f',
+                    `^hypridle -c ${GLib.regex_escape_string(HYPRIDLE_CONFIG_PATH, -1)}$`,
+                ];
+                await (this.#runtime.exec?.(argv) ?? Process.execAsyncv(argv, true));
             } catch (e) {
                 logger.debug('hypridle', 'pkill skipped (hypridle not running):', e);
             }
@@ -379,8 +398,8 @@ export default class Hypridle extends GObject {
             this.#process = null;
         }
         void this.#killStray();
-        restoreDimmedBrightness();
-        deleteHypridleConfig();
+        (this.#runtime.restoreBrightness ?? restoreDimmedBrightness)();
+        (this.#runtime.deleteConfig ?? deleteHypridleConfig)();
     }
 
     stop() {
