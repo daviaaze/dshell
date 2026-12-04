@@ -121,4 +121,114 @@ describe('SystemUsage sampling scope', () => {
     });
 });
 
+const sleep = (ms: number): Promise<void> => {
+    const done = Promise.withResolvers<void>();
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        done.resolve();
+        return GLib.SOURCE_REMOVE;
+    });
+    return done.promise;
+};
+
+async function until(condition: () => boolean, timeoutMs = 3000): Promise<boolean> {
+    const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
+    while (!condition() && GLib.get_monotonic_time() < deadline) await sleep(25);
+    return condition();
+}
+
+function fastUsage(): SystemUsage {
+    const usage = new SystemUsage();
+    usage.configure({...DEFAULT_USAGE_OPTIONS, intervalMs: 100});
+    usage.start();
+    return usage;
+}
+
+describe('SystemUsage popover detail gating', () => {
+    it.async('bar subscription skips per-core, memory breakdown and chart publishing', async () => {
+        const usage = fastUsage();
+        const releaseBar = usage.subscribe();
+        try {
+            await sleep(450);
+            expect(usage.sampling.detail).toBe(false);
+            expect(usage.sampling.network).toBe(false);
+            expect(usage.cpuCores().length).toBe(0);
+            expect(usage.memoryDetails()).toBeNull();
+            expect(usage.cpuHistory().length).toBe(0);
+            expect(usage.uptime()).toBe(0);
+            // The cheap aggregates still run.
+            expect(usage.memory() > 0).toBe(true);
+        } finally {
+            releaseBar();
+        }
+    });
+
+    it.async(
+        'detail subscription starts per-core sampling and publishes recorded history',
+        async () => {
+            const usage = fastUsage();
+            const releaseBar = usage.subscribe();
+            let releaseDetail: (() => void) | null = null;
+            try {
+                await sleep(450);
+                releaseDetail = usage.subscribeDetail();
+                expect(usage.sampling.detail).toBe(true);
+                expect(usage.sampling.network).toBe(true);
+                // Opening the popover shows what was recorded while it was closed, plus fresh details.
+                expect(usage.cpuHistory().length > 1).toBe(true);
+                expect(usage.memoryDetails() !== null).toBe(true);
+                expect(usage.uptime() > 0).toBe(true);
+                expect(await until(() => usage.cpuCores().length > 0)).toBe(true);
+                releaseDetail();
+                releaseDetail = null;
+                expect(usage.sampling.detail).toBe(false);
+                expect(usage.sampling.network).toBe(false);
+                expect(usage.sampling.fast).toBe(true);
+            } finally {
+                releaseDetail?.();
+                releaseBar();
+            }
+            expect(usage.sampling.fast).toBe(false);
+            expect(usage.sampling.slow).toBe(false);
+        }
+    );
+
+    it('detail subscription alone drives the samplers and stops them on release', () => {
+        const usage = fastUsage();
+        const release = usage.subscribeDetail();
+        expect(usage.sampling.fast).toBe(true);
+        expect(usage.sampling.slow).toBe(true);
+        release();
+        release();
+        expect(usage.sampling.fast).toBe(false);
+        expect(usage.sampling.slow).toBe(false);
+        expect(usage.sampling.detail).toBe(false);
+    });
+
+    it('samples network only for a network subscriber or an open popover', () => {
+        const usage = fastUsage();
+        const releaseBar = usage.subscribe();
+        expect(usage.sampling.network).toBe(false);
+        const releaseNetwork = usage.subscribeNetwork();
+        expect(usage.sampling.network).toBe(true);
+        releaseNetwork();
+        expect(usage.sampling.network).toBe(false);
+        // Network sampling is a modifier on a running sampler, not a sampler of its own.
+        const orphan = usage.subscribeNetwork();
+        releaseBar();
+        expect(usage.sampling.fast).toBe(false);
+        expect(usage.sampling.network).toBe(false);
+        orphan();
+    });
+
+    it('temperature-only subscription never enables detail sampling', () => {
+        const usage = fastUsage();
+        const release = usage.subscribeTemperature();
+        expect(usage.sampling.fast).toBe(false);
+        expect(usage.sampling.temperature).toBe(true);
+        expect(usage.sampling.detail).toBe(false);
+        release();
+        expect(usage.sampling.temperature).toBe(false);
+    });
+});
+
 await run(import.meta.url);

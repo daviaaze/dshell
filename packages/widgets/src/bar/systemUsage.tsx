@@ -818,12 +818,19 @@ export default ({
         const release = untrack(() => (remoteSelected ? remote.subscribe() : local.subscribe()));
         onCleanup(release);
     });
+    effect(() => {
+        if (!(typeof visible === 'boolean' ? visible : visible())) return;
+        if (isRemote() || !settings.showNetworkUsage()) return;
+        onCleanup(untrack(() => local.subscribeNetwork()));
+    });
     let popover: Gtk.Popover | null = null;
     let popoverShown = false;
+    let releaseDetail: (() => void) | null = null;
     let releaseProcesses: (() => void) | null = null;
     let releaseBattery: (() => void) | null = null;
     const syncSubscriptions = () => {
         if (popoverShown && !isRemote()) {
+            releaseDetail ??= local.subscribeDetail();
             if (settings.systemUsageShowProcesses())
                 releaseProcesses ??= local.subscribeProcesses();
             else {
@@ -832,6 +839,8 @@ export default ({
             }
             releaseBattery ??= BatteryHistory.get_default().subscribe();
         } else {
+            releaseDetail?.();
+            releaseDetail = null;
             releaseProcesses?.();
             releaseProcesses = null;
             releaseBattery?.();

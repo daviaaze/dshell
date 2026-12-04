@@ -185,10 +185,10 @@ function readProcFile(path: string): string | null {
     }
 }
 
-function pushHistory(history: number[], value: number): number[] {
-    const next = history.length >= HISTORY_LENGTH ? history.slice(1) : history.slice();
-    next.push(value);
-    return next;
+/** Appends to a fixed-length history in place; callers copy it before publishing. */
+function recordHistory(history: number[], value: number): void {
+    if (history.length >= HISTORY_LENGTH) history.shift();
+    history.push(value);
 }
 
 /** Structural equality for plain sample data, so unchanged readings do not notify subscribers. */
@@ -347,6 +347,19 @@ export default class SystemUsage {
     #lastCores: CpuCounters[] = [];
     #lastNet: NetworkCounters | null = null;
     #lastNetTime = 0;
+    #detailCount = 0;
+    #networkCount = 0;
+    #detailSampling = false;
+    #netSampling = false;
+    #detailWarmTimer: number | null = null;
+    // Chart history is always recorded (a few numbers per tick) but only published to state while
+    // the popover is open, so the bar tick does not allocate or notify for hidden charts.
+    #cpuSamples: number[] = [];
+    #memorySamples: number[] = [];
+    #rxSamples: number[] = [];
+    #txSamples: number[] = [];
+    #memoryUsed = 0;
+    #memoryTotal = 0;
     #diskGeneration = 0;
     #diskCancellable: Gio.Cancellable | null = null;
     #cpu: Accessor<number>;
@@ -536,7 +549,8 @@ export default class SystemUsage {
             this.#tempPath = options.tempPath || findTemperaturePath();
             this.#setTempAvailable(false);
         }
-        if (this.#started) this.#sampleSlow();
+        if (this.#slowTimer !== null) this.#sampleSlow();
+        else if (this.#tempTimer !== null) this.#sampleTemperature();
     }
 
     subscribeProcesses(): () => void {
@@ -598,17 +612,48 @@ export default class SystemUsage {
         if (userTempPath !== undefined) this.configure({...this.#options, tempPath: userTempPath});
         this.start();
     }
-    /** Full sampling (CPU, memory, network, disk, temperature) for visible consumers. */
+    /** Cheap bar sampling: CPU %, memory %, disk, swap and temperature. */
     subscribe(): () => void {
         this.#bindCount++;
         this.#syncTimers();
         return this.#releaser(() => this.#bindCount--);
+    }
+    /**
+     * Popover sampling on top of `subscribe`: per-core CPU, memory breakdown, load, uptime,
+     * chart history and network rate. Hold it only while the popover is mapped.
+     */
+    subscribeDetail(): () => void {
+        this.#detailCount++;
+        this.#syncTimers();
+        return this.#releaser(() => this.#detailCount--);
+    }
+    /** Network rate sampling, for a bar indicator that shows it. */
+    subscribeNetwork(): () => void {
+        this.#networkCount++;
+        this.#syncTimers();
+        return this.#releaser(() => this.#networkCount--);
     }
     /** Temperature-only sampling at the slow interval, for background consumers such as alerts. */
     subscribeTemperature(): () => void {
         this.#temperatureCount++;
         this.#syncTimers();
         return this.#releaser(() => this.#temperatureCount--);
+    }
+    /** Samplers currently running. */
+    get sampling(): {
+        fast: boolean;
+        slow: boolean;
+        temperature: boolean;
+        detail: boolean;
+        network: boolean;
+    } {
+        return {
+            fast: this.#fastTimer !== null,
+            slow: this.#slowTimer !== null,
+            temperature: this.#tempTimer !== null,
+            detail: this.#detailSampling,
+            network: this.#netSampling,
+        };
     }
     #releaser(release: () => void): () => void {
         let active = true;
@@ -636,60 +681,120 @@ export default class SystemUsage {
             ? GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ms / 1000, callback)
             : GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, callback);
     }
+    #syncTimer(current: number | null, wanted: boolean, ms: number, tick: () => void) {
+        if (wanted && current === null) {
+            tick();
+            return this.#addTimer(ms, tick);
+        }
+        if (!wanted && current !== null) {
+            GLib.source_remove(current);
+            return null;
+        }
+        return current;
+    }
     #syncTimers(): void {
-        const full = this.#bindCount > 0;
-        const temperatureOnly = !full && this.#temperatureCount > 0;
-        if (full && this.#fastTimer === null) {
-            this.#sampleFast();
-            this.#fastTimer = this.#addTimer(this.#options.intervalMs, () => this.#sampleFast());
-        } else if (!full && this.#fastTimer !== null) {
-            GLib.source_remove(this.#fastTimer);
-            this.#fastTimer = null;
+        const detail = this.#detailCount > 0;
+        const full = this.#bindCount > 0 || detail;
+        this.#fastTimer = this.#syncTimer(this.#fastTimer, full, this.#options.intervalMs, () =>
+            this.#sampleFast()
+        );
+        this.#slowTimer = this.#syncTimer(this.#slowTimer, full, POLL_INTERVAL_SLOW, () =>
+            this.#sampleSlow()
+        );
+        this.#tempTimer = this.#syncTimer(
+            this.#tempTimer,
+            !full && this.#temperatureCount > 0,
+            POLL_INTERVAL_SLOW,
+            () => this.#sampleTemperature()
+        );
+        // Baselines are taken after the timers' first sample so rates never span a few microseconds.
+        const network = full && (this.#networkCount > 0 || detail);
+        if (network !== this.#netSampling) {
+            this.#netSampling = network;
+            this.#lastNet = null;
+            if (network) this.#sampleNet(false);
         }
-        if (full && this.#slowTimer === null) {
-            this.#sampleSlow();
-            this.#slowTimer = this.#addTimer(POLL_INTERVAL_SLOW, () => this.#sampleSlow());
-        } else if (!full && this.#slowTimer !== null) {
-            GLib.source_remove(this.#slowTimer);
-            this.#slowTimer = null;
-        }
-        if (temperatureOnly && this.#tempTimer === null) {
-            this.#sampleTemperature();
-            this.#tempTimer = this.#addTimer(POLL_INTERVAL_SLOW, () => this.#sampleTemperature());
-        } else if (!temperatureOnly && this.#tempTimer !== null) {
-            GLib.source_remove(this.#tempTimer);
-            this.#tempTimer = null;
+        if (detail !== this.#detailSampling) {
+            this.#detailSampling = detail;
+            if (detail) this.#startDetail();
+            else this.#stopDetail();
         }
     }
+    #startDetail(): void {
+        this.#sampleMemoryDetails();
+        this.#lastCores = parseCpuCounters(readProcFile('/proc/stat') ?? '');
+        this.#sampleDetailSlow();
+        if (this.#memoryTotal > 0)
+            this.#setMemoryBytes({used: this.#memoryUsed, total: this.#memoryTotal});
+        this.#setCpuHistory(this.#cpuSamples.slice());
+        this.#setMemoryHistory(this.#memorySamples.slice());
+        this.#setNetRxHistory(this.#rxSamples.slice());
+        this.#setNetTxHistory(this.#txSamples.slice());
+        // Per-core usage and network rates are deltas: take a second reading shortly after opening
+        // instead of showing nothing for a whole interval.
+        this.#detailWarmTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            this.#detailWarmTimer = null;
+            this.#sampleCores();
+            if (this.#netSampling) this.#sampleNet(false);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+    #stopDetail(): void {
+        if (this.#detailWarmTimer === null) return;
+        GLib.source_remove(this.#detailWarmTimer);
+        this.#detailWarmTimer = null;
+    }
     #sampleFast(): void {
+        const detail = this.#detailSampling;
         const cpuTop = new GTop.glibtop_cpu();
         glibtop_get_cpu(cpuTop);
         // The first sample has no previous reading, so a delta would be the average since boot.
         if (this.#lastCpuTop.total > 0) {
             const total = cpuTop.total - this.#lastCpuTop.total;
-            const cpu =
+            const cpu = Math.max(
+                0,
                 (cpuTop.user -
                     this.#lastCpuTop.user +
                     cpuTop.sys -
                     this.#lastCpuTop.sys +
                     cpuTop.nice -
                     this.#lastCpuTop.nice) /
-                (total || 1);
-            this.#setCpu(Math.max(0, cpu));
-            this.#setCpuHistory(pushHistory(this.#cpuHistory(), Math.max(0, cpu)));
+                    (total || 1)
+            );
+            this.#setCpu(cpu);
+            recordHistory(this.#cpuSamples, cpu);
+            if (detail) this.#setCpuHistory(this.#cpuSamples.slice());
         }
         this.#lastCpuTop = cpuTop;
-        const cores = parseCpuCounters(readProcFile('/proc/stat') ?? '');
-        if (this.#lastCores.length) this.#setCpuCores(calculateCoreUsage(this.#lastCores, cores));
-        this.#lastCores = cores;
         const memTop = new GTop.glibtop_mem();
         glibtop_get_mem(memTop);
         const memory = memTop.user / (memTop.total || 1);
+        this.#memoryUsed = memTop.user;
+        this.#memoryTotal = memTop.total;
         this.#setMemory(memory);
-        this.#setMemoryHistory(pushHistory(this.#memoryHistory(), memory));
-        this.#setMemoryBytes({used: memTop.user, total: memTop.total});
+        recordHistory(this.#memorySamples, memory);
+        // The byte breakdown only feeds the popover; the bar needs it once to know the total.
+        if (detail) {
+            this.#setMemoryHistory(this.#memorySamples.slice());
+            this.#setMemoryBytes({used: memTop.user, total: memTop.total});
+            this.#sampleMemoryDetails();
+            this.#sampleCores();
+        } else if (this.#memoryBytes().total === 0) {
+            this.#setMemoryBytes({used: memTop.user, total: memTop.total});
+        }
+        if (this.#netSampling) this.#sampleNet(true);
+    }
+    #sampleCores(): void {
+        const cores = parseCpuCounters(readProcFile('/proc/stat') ?? '');
+        if (this.#lastCores.length) this.#setCpuCores(calculateCoreUsage(this.#lastCores, cores));
+        this.#lastCores = cores;
+    }
+    #sampleMemoryDetails(): void {
         const memInfo = readProcFile('/proc/meminfo');
         this.#setMemoryDetails(memInfo ? parseMemoryDetails(memInfo) : null);
+    }
+    /** `record` is false for extra readings between ticks, so charts keep one point per interval. */
+    #sampleNet(record: boolean): void {
         const parsed = parseNetworkCounters(
             readProcFile('/proc/net/dev') ?? '',
             this.#options.networkInterface
@@ -709,8 +814,14 @@ export default class SystemUsage {
                           tx: (parsed.counters.tx - this.#lastNet.tx) / seconds,
                       };
             this.#setNet(rate);
-            this.#setNetRxHistory(pushHistory(this.#netRxHistory(), rate.rx));
-            this.#setNetTxHistory(pushHistory(this.#netTxHistory(), rate.tx));
+            if (record) {
+                recordHistory(this.#rxSamples, rate.rx);
+                recordHistory(this.#txSamples, rate.tx);
+                if (this.#detailSampling) {
+                    this.#setNetRxHistory(this.#rxSamples.slice());
+                    this.#setNetTxHistory(this.#txSamples.slice());
+                }
+            }
         } else if (!parsed.counters) this.#setNet({rx: 0, tx: 0});
         this.#lastNet = parsed.counters;
         this.#lastNetTime = now;
@@ -746,11 +857,19 @@ export default class SystemUsage {
         const swapTop = new GTop.glibtop_swap();
         glibtop_get_swap(swapTop);
         this.#setSwapBytes({used: swapTop.used, total: swapTop.total});
+        if (this.#detailSampling) this.#sampleDetailSlow();
+        // The settings page lists interfaces even when nothing samples network rates.
+        if (!this.#netSampling)
+            this.#setNetworkInterfaces(
+                parseNetworkCounters(readProcFile('/proc/net/dev') ?? '').interfaces
+            );
+        this.#sampleTemperature();
+    }
+    #sampleDetailSlow(): void {
         const load = readProcFile('/proc/loadavg')?.split(' ');
         if (load) this.#setLoadAverage([Number(load[0]), Number(load[1]), Number(load[2])]);
         const uptime = readProcFile('/proc/uptime');
         if (uptime) this.#setUptime(Number(uptime.split(' ')[0]));
-        this.#sampleTemperature();
     }
     #sampleTemperature(): void {
         if (!this.#tempPath || this.#tempFailed) return;

@@ -13,7 +13,9 @@ import WindowManager from '@shade/services/state/windowManager';
 import {type Accessor, bind, computed, For, type JSX, onCleanup} from 'gnim';
 import {isTrayItemHidden, TrayItemButton} from '../common/trayItem';
 import Clock from './clock';
+import {Deferred} from './deferred';
 import {BAR_EDGE_RESERVE} from './geometry';
+import {createIdleQueue} from './idleQueue';
 import BluetoothAudio from './indicators/bluetoothAudio';
 import RecordingIndicator from './indicators/recording';
 import ScreencastIndicator from './indicators/screencast';
@@ -64,7 +66,11 @@ function BarCluster({slot, vertical, visible, children}: BarClusterProps) {
     );
 }
 
-/** Bar contents: start (launcher/usage), center (workspaces/title), end (indicators). */
+/**
+ * Bar contents: start (launcher/usage), center (workspaces/title), end (indicators).
+ * Launcher, workspaces, window title and clock mount with the window; every other module
+ * follows in its own idle slice.
+ */
 function BarContent({
     bar,
     vertical,
@@ -98,6 +104,10 @@ function BarContent({
     const showClockSeparator = computed(() => bar.showClock() && bar.showWeather());
     const showWeatherSeparator = computed(() => bar.showWeather() && bar.showSystemIndicators());
     const orient = vertical.as((v) => (v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL));
+    const separatorOrientation = vertical.as((v) =>
+        v ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL
+    );
+    const idle = createIdleQueue('bar');
 
     return (
         <Gtk.CenterBox
@@ -109,13 +119,15 @@ function BarContent({
         >
             <BarCluster slot="start" vertical={vertical} visible={showStart}>
                 <Launcher visible={bar.showLauncher} />
-                <Gtk.Separator
-                    orientation={vertical.as((v) =>
-                        v ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL
-                    )}
-                    visible={showLauncherSeparator}
-                />
-                <SystemUsage vertical={vertical} visible={bar.showSystemResources} />
+                <Deferred queue={idle}>
+                    {() => [
+                        <Gtk.Separator
+                            orientation={separatorOrientation}
+                            visible={showLauncherSeparator}
+                        />,
+                        <SystemUsage vertical={vertical} visible={bar.showSystemResources} />,
+                    ]}
+                </Deferred>
             </BarCluster>
 
             <BarCluster slot="center" vertical={vertical} visible={showCenter}>
@@ -130,25 +142,39 @@ function BarContent({
             </BarCluster>
 
             <BarCluster slot="end" vertical={vertical} visible={showEnd}>
-                <BluetoothAudio vertical={vertical} />
-                <ScreencastIndicator vertical={vertical} />
-                <RecordingIndicator vertical={vertical} />
+                <Deferred queue={idle}>
+                    {() => [
+                        <BluetoothAudio vertical={vertical} />,
+                        <ScreencastIndicator vertical={vertical} />,
+                        <RecordingIndicator vertical={vertical} />,
+                    ]}
+                </Deferred>
                 <Clock vertical={vertical} visible={bar.showClock} />
-                <Gtk.Separator
-                    orientation={vertical.as((v) =>
-                        v ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL
+                <Deferred queue={idle}>
+                    {() => [
+                        <Gtk.Separator
+                            orientation={separatorOrientation}
+                            visible={showClockSeparator}
+                        />,
+                        <WeatherButton
+                            queue={idle}
+                            vertical={vertical}
+                            visible={bar.showWeather}
+                        />,
+                        <Gtk.Separator
+                            orientation={separatorOrientation}
+                            visible={showWeatherSeparator}
+                        />,
+                    ]}
+                </Deferred>
+                <Deferred queue={idle}>
+                    {() => (
+                        <SystemIndicators vertical={vertical} visible={bar.showSystemIndicators} />
                     )}
-                    visible={showClockSeparator}
-                />
-                <WeatherButton vertical={vertical} visible={bar.showWeather} />
-                <Gtk.Separator
-                    orientation={vertical.as((v) =>
-                        v ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL
-                    )}
-                    visible={showWeatherSeparator}
-                />
-                <SystemIndicators vertical={vertical} visible={bar.showSystemIndicators} />
-                <TrayItems bar={bar} vertical={vertical} visible={trayVisible} />
+                </Deferred>
+                <Deferred queue={idle}>
+                    {() => <TrayItems bar={bar} vertical={vertical} visible={trayVisible} />}
+                </Deferred>
             </BarCluster>
         </Gtk.CenterBox>
     );

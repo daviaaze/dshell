@@ -24,7 +24,7 @@ import {getHyprland} from '@shade/services/hyprland';
 import {barSettings} from '@shade/services/settings/bar.gschema';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {type Accessor, bind, type JSX} from 'gnim';
-import {SURFACE_EDGE_GAP} from './surface';
+import {SHELL_SURFACE_CLASS, SURFACE_EDGE_GAP} from './surface';
 
 // ── Types ──
 
@@ -67,6 +67,14 @@ export interface PopupWindowProps {
     /** Additional CSS classes. */
     cssClasses?: string[];
 
+    /**
+     * Clip children to the window's rounded border box. Off by default: GtkWindow's clip makes
+     * the GL renderer compile a rounded-clip shader variant of every op on the first draw, and
+     * it only matters when a child paints past a rounded window corner. Enable it for a popup
+     * whose window has a border-radius and whose content is not inset from the corners.
+     */
+    clipContent?: boolean;
+
     /** Width constraint (e.g. 420 for quicksettings). */
     widthRequest?: number;
 
@@ -107,6 +115,7 @@ export default (props: PopupWindowProps) => {
         onClose,
         onVisibleChange,
         cssClasses,
+        clipContent,
         widthRequest,
         heightRequest,
         monitor: monitorProp,
@@ -147,7 +156,10 @@ export default (props: PopupWindowProps) => {
             monitor={resolvedMonitor}
             widthRequest={widthRequest}
             heightRequest={heightRequest}
-            cssClasses={cssClasses ?? []}
+            overflow={clipContent ? Gtk.Overflow.HIDDEN : Gtk.Overflow.VISIBLE}
+            // The `cssClasses` prop replaces the whole list, wiping the shell-surface class that
+            // bootstrap adds on `window-added` (fired earlier, from the `application` prop).
+            cssClasses={[...(cssClasses ?? []), SHELL_SURFACE_CLASS]}
             onNotifyVisible={(self: Astal.Window) => {
                 if (onVisibleChange) onVisibleChange(self.visible);
             }}

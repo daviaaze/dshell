@@ -546,7 +546,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         sections.clear();
     });
     const indexPage = (id: SettingsDestination) => {
-        lazy.build(id);
+        lazy.complete(id);
         const out: Entry[] = [];
         const push = (label: string, subtitle: string, target: Gtk.Widget) =>
             out.push({id, label, subtitle, text: normalize(`${label} ${subtitle} ${id}`), target});
@@ -639,7 +639,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
                 indexSource = 0;
                 return GLib.SOURCE_REMOVE;
             }
-            if (lazy.pending().includes(next.id)) {
+            if (!lazy.settled(next.id)) {
                 lazy.build(next.id);
                 return GLib.SOURCE_CONTINUE;
             }

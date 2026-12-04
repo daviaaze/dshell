@@ -11,6 +11,8 @@ import {
     registeredMimeFamilyTypes,
     setDefaultAppForTypes,
 } from '@shade/services/desktop/defaultApps';
+import {onCleanup} from 'gnim';
+import {runInSlices} from '../common/lazyBuilder';
 
 type AppCategory = {label: string; family: MimeFamily} | {label: string; contentType: string};
 
@@ -61,31 +63,90 @@ interface CategorySnapshot {
     discoveryError: string | null;
 }
 
-function loadCategory(category: AppCategory): CategorySnapshot {
-    if ('family' in category) {
-        try {
-            const registeredTypes = registeredMimeFamilyTypes(
+interface DiscoveredTypes {
+    types: {contentType: string; mimeType: string}[];
+    error: string | null;
+}
+
+function discoverTypes(category: AppCategory): DiscoveredTypes {
+    if (!('family' in category)) {
+        return {
+            types: [{contentType: category.contentType, mimeType: category.contentType}],
+            error: null,
+        };
+    }
+    try {
+        return {
+            types: registeredMimeFamilyTypes(
                 category.family,
                 Gio.content_types_get_registered(),
                 (contentType) => Gio.content_type_get_mime_type(contentType)
-            );
-            return {
-                model: buildDefaultAppFamilyModel(
-                    registeredTypes.map((type) => readType(type.contentType, type.mimeType))
-                ),
-                discoveryError: null,
-            };
-        } catch (error) {
-            return {
-                model: buildDefaultAppFamilyModel([]),
-                discoveryError: error instanceof Error ? error.message : String(error),
-            };
-        }
+            ),
+            error: null,
+        };
+    } catch (error) {
+        return {types: [], error: error instanceof Error ? error.message : String(error)};
     }
+}
 
+/** Longest a single idle callback spends reading registered types: well under a 16 ms frame. */
+const LOAD_BUDGET_US = 4000;
+
+interface CategoryLoader {
+    /** Load `category` in budgeted steps; returns a canceller. `done` runs once on the main loop. */
+    load(category: AppCategory, done: (snapshot: CategorySnapshot) => void): () => void;
+    stop(): void;
+}
+
+/**
+ * Reads categories one budgeted step per low-priority idle callback, one job at a time. Reading a
+ * family (audio/video/image) means one MIME-database query per registered type, which as a single
+ * callback stalled the shell for 100 ms; separate idle sources per row would all fire in the same
+ * dispatch round, so jobs share one source.
+ */
+function createCategoryLoader(): CategoryLoader {
+    const jobs: {step: () => boolean}[] = [];
+    let source = 0;
+    const tick = () => {
+        const job = jobs[0];
+        if (job?.step()) jobs.shift();
+        if (jobs.length > 0) return GLib.SOURCE_CONTINUE;
+        source = 0;
+        return GLib.SOURCE_REMOVE;
+    };
     return {
-        model: buildDefaultAppFamilyModel([readType(category.contentType, category.contentType)]),
-        discoveryError: null,
+        load(category, done) {
+            let discovered: DiscoveredTypes | null = null;
+            const states: DefaultAppTypeState[] = [];
+            const job = {
+                step() {
+                    if (discovered === null) {
+                        discovered = discoverTypes(category);
+                        return false;
+                    }
+                    const {types, error} = discovered;
+                    const deadline = GLib.get_monotonic_time() + LOAD_BUDGET_US;
+                    while (states.length < types.length && GLib.get_monotonic_time() < deadline) {
+                        const type = types[states.length];
+                        states.push(readType(type.contentType, type.mimeType));
+                    }
+                    if (states.length < types.length) return false;
+                    done({model: buildDefaultAppFamilyModel(states), discoveryError: error});
+                    return true;
+                },
+            };
+            jobs.push(job);
+            if (!source) source = GLib.idle_add(GLib.PRIORITY_LOW, tick);
+            return () => {
+                const at = jobs.indexOf(job);
+                if (at >= 0) jobs.splice(at, 1);
+            };
+        },
+        stop() {
+            jobs.length = 0;
+            if (source) GLib.source_remove(source);
+            source = 0;
+        },
     };
 }
 
@@ -206,7 +267,7 @@ function selectableAppLabel(app: Gio.AppInfo): string {
     return executable ? `${name} (${executable})` : name;
 }
 
-function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
+function categoryRow(group: Adw.PreferencesGroup, category: AppCategory, loader: CategoryLoader) {
     const row = new Adw.ComboRow({title: category.label, subtitleLines: 0});
     const details = new Adw.ExpanderRow({
         title: 'Detalhes dos formatos',
@@ -226,12 +287,12 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
     let reconciling = true;
     let selectionOffset = 0;
     let pendingWrite = 0;
-    let pendingLoad = 0;
+    let cancelLoad: (() => void) | null = null;
     row.connect('destroy', () => {
         if (pendingWrite) GLib.Source.remove(pendingWrite);
         pendingWrite = 0;
-        if (pendingLoad) GLib.Source.remove(pendingLoad);
-        pendingLoad = 0;
+        cancelLoad?.();
+        cancelLoad = null;
     });
 
     const refreshDetailRows = () =>
@@ -306,21 +367,23 @@ function categoryRow(group: Adw.PreferencesGroup, category: AppCategory) {
                 setDefault: (app, type) => app.set_as_default_for_type(type),
                 getDefault: (type) => Gio.AppInfo.get_default_for_type(type, false),
             });
-            snapshot = loadCategory(category);
-            reconcileSelection();
+            reload();
             return GLib.SOURCE_REMOVE;
         });
     });
 
     // Install the model before its confirmed app index or explicit non-app status.
     reconcileSelection();
-    pendingLoad = GLib.idle_add(GLib.PRIORITY_LOW, () => {
-        pendingLoad = 0;
-        snapshot = loadCategory(category);
-        loaded = true;
-        reconcileSelection();
-        return GLib.SOURCE_REMOVE;
-    });
+    const reload = () => {
+        cancelLoad?.();
+        cancelLoad = loader.load(category, (loadedSnapshot) => {
+            cancelLoad = null;
+            snapshot = loadedSnapshot;
+            loaded = true;
+            reconcileSelection();
+        });
+    };
+    reload();
 }
 
 export default () => {
@@ -328,8 +391,14 @@ export default () => {
         title: 'Aplicativos padrão',
         description: 'Escolha os padrões para formatos de mídia registrados e ações comuns',
     });
+    const loader = createCategoryLoader();
+    onCleanup(loader.stop);
 
-    CATEGORIES.forEach((category) => categoryRow(group, category));
+    // One row per slice: each builds a ComboRow, a details expander and its first model.
+    runInSlices(
+        CATEGORIES.map((category) => () => categoryRow(group, category, loader)),
+        'default-apps'
+    );
 
     return group;
 };

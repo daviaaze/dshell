@@ -14,6 +14,11 @@ export default ({
     const hyprland = getHyprland();
     if (!hyprland) return null;
     const client = bind(hyprland, 'focused-client');
+    const orientation = vertical.as((v) =>
+        v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
+    );
+    const cssClasses = vertical.as((v) => ['linked', v ? 'vertical' : 'horizontal']);
+    const maxWidthChars = vertical.as((v) => (v ? 4 : 40));
 
     return (
         <With value={client}>
@@ -30,17 +35,15 @@ export default ({
                     <Gtk.Box
                         visible={settingsVisible}
                         spacing={8}
-                        orientation={vertical.as((v) =>
-                            v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
-                        )}
+                        orientation={orientation}
                         valign={Gtk.Align.CENTER}
                         halign={Gtk.Align.CENTER}
-                        cssClasses={vertical.as((v) => ['linked', v ? 'vertical' : 'horizontal'])}
+                        cssClasses={cssClasses}
                     >
                         <Gtk.Image iconName={appIcon} pixelSize={16} />
                         <Gtk.Label
                             label={title}
-                            maxWidthChars={vertical.as((v) => (v ? 4 : 40))}
+                            maxWidthChars={maxWidthChars}
                             ellipsize={Pango.EllipsizeMode.END}
                             tooltipText={title}
                         />

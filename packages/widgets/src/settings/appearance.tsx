@@ -11,6 +11,7 @@ import {TEMP_MAX, TEMP_MIN} from '@shade/services/display/nightLight';
 import WindowManager from '@shade/services/state/windowManager';
 import PaletteGenerator from '@shade/style/palette';
 import {type Accessor, bind, computed, effect, onCleanup} from 'gnim';
+import {slicedBox} from '../common/lazyBuilder';
 
 type Settings = ReturnType<typeof generalSettings>;
 
@@ -297,11 +298,12 @@ function NightLightGroup({settings}: {settings: Settings}) {
 export default () => {
     const settings = generalSettings();
 
-    return (
-        <>
-            <AppearanceGroup settings={settings} />
-            <ThemingGroup settings={settings} />
-            <NightLightGroup settings={settings} />
-        </>
+    return slicedBox(
+        [
+            () => <AppearanceGroup settings={settings} />,
+            () => <ThemingGroup settings={settings} />,
+            () => <NightLightGroup settings={settings} />,
+        ],
+        'appearance'
     );
 };

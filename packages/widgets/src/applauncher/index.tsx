@@ -275,6 +275,11 @@ export default () => {
                     bus.emit('shell:launcher:close');
                 }
             }}
+            // GtkWindow clips its whole content to the rounded border box by default. The card
+            // is inset SURFACE_PADDING from the corners, so the clip never changes a pixel, but
+            // it makes every op (color, text, texture, border...) compile a rounded-clip shader
+            // variant on the first open (~800 ms cold, ~45 ms warm in the headless harness).
+            overflow={Gtk.Overflow.VISIBLE}
             cssClasses={['background']}
             css={`${OPAQUE_SURFACE_CSS} border-radius: var(--window-radius);`}
             keymode={Astal.Keymode.ON_DEMAND}

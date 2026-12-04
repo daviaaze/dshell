@@ -12,6 +12,7 @@ import {monitorsSettings} from '@shade/services/settings/monitors.gschema';
 import logger from '@shade/core/logger';
 import {errorMessage} from './errorMessage';
 import {type Accessor, bind, computed, createState, For, onCleanup} from 'gnim';
+import {slicedBox} from '../common/lazyBuilder';
 
 type Point = {x: number; y: number};
 type MonitorSpec = Layout['monitors'][number];
@@ -917,76 +918,85 @@ export default () => {
         canvas?.queue_draw();
     });
 
-    return (
-        <>
-            <DisplayModeChoices service={service} onPreview={actions.previewMode} />
-            <DisplayLayoutGroup
-                service={service}
-                draft={model.draft}
-                updateMonitor={model.updateMonitor}
-                onCanvas={(area) => {
-                    canvas = area;
-                }}
-            />
-            <ConnectedDisplays
-                service={service}
-                draft={model.draft}
-                updateMonitor={model.updateMonitor}
-                setDraftIfChanged={model.setIfChanged}
-            />
-            <SavedLayouts
-                service={service}
-                saveEligible={saveEligible}
-                onApply={(name) => {
-                    const layout = service.get(name);
-                    if (layout) void actions.previewProfile(layout);
-                }}
-                onSave={saveCurrent}
-            />
-            <Adw.PreferencesGroup title="Revisar alterações" onMap={model.synchronizeTopology}>
-                <Adw.ActionRow
-                    title={bind(service, 'pending').as((deadline) =>
-                        deadline === null ? 'Estado confirmado' : 'Prévia em andamento'
-                    )}
-                    subtitle={bind(service, 'pending').as((deadline) => {
-                        if (deadline !== null) {
-                            return 'Confirme as alterações antes do prazo ou restaure o estado anterior.';
-                        }
-                        return saveEligible()
-                            ? 'Alterações confirmadas. Este layout pode ser salvo.'
-                            : 'O arranjo atual está confirmado.';
-                    })}
+    return slicedBox(
+        [
+            () => <DisplayModeChoices service={service} onPreview={actions.previewMode} />,
+            () => (
+                <DisplayLayoutGroup
+                    service={service}
+                    draft={model.draft}
+                    updateMonitor={model.updateMonitor}
+                    onCanvas={(area) => {
+                        canvas = area;
+                    }}
                 />
-                <Gtk.Box spacing={8}>
-                    <Gtk.Button
-                        label="Aplicar alterações"
-                        hexpand
-                        sensitive={computed(
-                            () => outputs().length > 0 && pendingDeadline() === null
+            ),
+            () => (
+                <ConnectedDisplays
+                    service={service}
+                    draft={model.draft}
+                    updateMonitor={model.updateMonitor}
+                    setDraftIfChanged={model.setIfChanged}
+                />
+            ),
+            () => (
+                <SavedLayouts
+                    service={service}
+                    saveEligible={saveEligible}
+                    onApply={(name) => {
+                        const layout = service.get(name);
+                        if (layout) void actions.previewProfile(layout);
+                    }}
+                    onSave={saveCurrent}
+                />
+            ),
+            () => (
+                <Adw.PreferencesGroup title="Revisar alterações" onMap={model.synchronizeTopology}>
+                    <Adw.ActionRow
+                        title={bind(service, 'pending').as((deadline) =>
+                            deadline === null ? 'Estado confirmado' : 'Prévia em andamento'
                         )}
-                        onClicked={() => void actions.applyDraft()}
+                        subtitle={bind(service, 'pending').as((deadline) => {
+                            if (deadline !== null) {
+                                return 'Confirme as alterações antes do prazo ou restaure o estado anterior.';
+                            }
+                            return saveEligible()
+                                ? 'Alterações confirmadas. Este layout pode ser salvo.'
+                                : 'O arranjo atual está confirmado.';
+                        })}
                     />
-                    <Gtk.Button
-                        label="Manter alterações"
-                        hexpand
-                        visible={bind(service, 'pending').as((deadline) => deadline !== null)}
-                        onClicked={() => void actions.confirm()}
+                    <Gtk.Box spacing={8}>
+                        <Gtk.Button
+                            label="Aplicar alterações"
+                            hexpand
+                            sensitive={computed(
+                                () => outputs().length > 0 && pendingDeadline() === null
+                            )}
+                            onClicked={() => void actions.applyDraft()}
+                        />
+                        <Gtk.Button
+                            label="Manter alterações"
+                            hexpand
+                            visible={bind(service, 'pending').as((deadline) => deadline !== null)}
+                            onClicked={() => void actions.confirm()}
+                        />
+                        <Gtk.Button
+                            label="Reverter"
+                            hexpand
+                            visible={bind(service, 'pending').as((deadline) => deadline !== null)}
+                            onClicked={() => void actions.revert()}
+                        />
+                    </Gtk.Box>
+                    <Gtk.Label
+                        visible={shownError.as((message) => message.length > 0)}
+                        label={shownError}
+                        wrap
+                        xalign={0}
+                        cssClasses={['error']}
                     />
-                    <Gtk.Button
-                        label="Reverter"
-                        hexpand
-                        visible={bind(service, 'pending').as((deadline) => deadline !== null)}
-                        onClicked={() => void actions.revert()}
-                    />
-                </Gtk.Box>
-                <Gtk.Label
-                    visible={shownError.as((message) => message.length > 0)}
-                    label={shownError}
-                    wrap
-                    xalign={0}
-                    cssClasses={['error']}
-                />
-            </Adw.PreferencesGroup>
-        </>
+                </Adw.PreferencesGroup>
+            ),
+        ],
+        'displays'
     );
 };
