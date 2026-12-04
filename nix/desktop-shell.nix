@@ -219,6 +219,8 @@ pkgs.stdenv.mkDerivation {
     install -Dm644 data/shade-shell/wp-day.jpg data/shade-shell/wp-night.jpg \
       -t $out/share/shade-shell
 
+    install -Dm644 data/shade-shell/sounds/*.wav -t $out/share/shade-shell/sounds
+
     mkdir -p $out/share/shade-shell/icons
     install -Dm644 assets/icons/*.svg -t $out/share/shade-shell/icons
 
