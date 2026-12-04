@@ -1,7 +1,14 @@
 import Astal from 'gi://Astal?version=4.0';
 import type Adw from 'gi://Adw?version=1';
+import GLib from 'gi://GLib?version=2.0';
 import {render} from '@gnim-js/gtk4';
-import {type AppContext, getWidgetActions, getWidgetDefs, initServices} from '@shade/core/define';
+import {
+    type AppContext,
+    getWidgetActions,
+    getWidgetDefs,
+    initServices,
+    type WidgetDef,
+} from '@shade/core/define';
 import logger, {perf} from '@shade/core/logger';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {initSettingsRoot} from '@shade/core/settingsRegistry';
@@ -107,24 +114,47 @@ export function boot(app: Adw.Application): (() => void)[] {
     );
 
     // 4. Mount widgets with error isolation — one render() per widget so a
-    //    failure in one doesn't prevent the others from mounting.
+    //    failure in one doesn't prevent the others from mounting. Deferred widgets follow, one
+    //    per idle callback, so the shell answers input between them.
     const disposers: (() => void)[] = [];
+    const mountWidget = (def: WidgetDef): boolean => {
+        perf.start(`widget-${def.name}`, 'mount');
+        try {
+            disposers.push(render(def.mount, app));
+            const elapsed = perf.stop(`widget-${def.name}`, 'mount');
+            logger.info('mount', `${def.name} mounted in ${elapsed.toFixed(1)}ms`);
+            return true;
+        } catch (e) {
+            perf.stop(`widget-${def.name}`, 'mount');
+            logger.error('mount', `Widget ${def.name} FAILED to mount:`, e);
+            failedWidgets.push(def.name);
+            return false;
+        }
+    };
+    const deferred: WidgetDef[] = [];
     try {
         for (const def of getWidgetDefs()) {
             if (def.lazy) continue;
-            perf.start(`widget-${def.name}`, 'mount');
-            try {
-                disposers.push(render(def.mount, app));
-                const elapsed = perf.stop(`widget-${def.name}`, 'mount');
-                logger.info('mount', `${def.name} mounted in ${elapsed.toFixed(1)}ms`);
-            } catch (e) {
-                perf.stop(`widget-${def.name}`, 'mount');
-                logger.error('mount', `Widget ${def.name} FAILED to mount:`, e);
-                failedWidgets.push(def.name);
-            }
+            if (def.deferred) deferred.push(def);
+            else mountWidget(def);
         }
     } finally {
         perf.stop('widgets-mount', 'mount');
+    }
+    if (deferred.length > 0) {
+        let pending = 0;
+        pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            const next = deferred.shift();
+            if (next) mountWidget(next);
+            if (deferred.length > 0) return GLib.SOURCE_CONTINUE;
+            pending = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+        // Teardown before the queue drains must stop it, or it would mount into a dead app.
+        disposers.push(() => {
+            if (pending) GLib.source_remove(pending);
+            pending = 0;
+        });
     }
 
     const failedServices = ctx.registry.failedServices.map((f) => f.name);

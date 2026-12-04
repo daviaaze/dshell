@@ -3,5 +3,6 @@ import osd from './index';
 
 export default defineWidget({
     name: 'osd',
+    deferred: true,
     mount: osd,
 });
