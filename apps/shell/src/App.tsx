@@ -31,7 +31,8 @@ export class ShadeShell extends Adw.Application {
         GLib.set_prgname(import.meta.name);
         GLib.set_application_name(gettext('Shade Shell'));
         ShellState.get_default().registerCommands(this);
-        // Before any icon lookup: each add_search_path after the theme loaded forces a reload.
+        // Every icon path change after the theme loaded forces a full reload, so make
+        // them all before the first lookup (GtkApplication startup does one).
         this.initIcons();
         Screenshot.get_default().registerCommands(this);
         LayoutService.get_default().registerCommands(this);
@@ -44,6 +45,10 @@ export class ShadeShell extends Adw.Application {
     private initIcons() {
         const display = Gdk.Display.get_default();
         if (!display) return;
+        // libadwaita registers its bundled icons in adw_init(), which AdwApplication
+        // only runs at startup, after that first lookup has loaded the theme: a third
+        // full load. adw_init() is idempotent, so run it now.
+        Adw.init();
         const iconTheme = Gtk.IconTheme.get_for_display(display);
         const iconDir = GLib.build_filenamev([import.meta.datadir, 'shade-shell', 'icons']);
         if (GLib.file_test(iconDir, GLib.FileTest.IS_DIR)) {

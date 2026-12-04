@@ -1,13 +1,13 @@
 window.picker-popup {
     border-radius: var(--window-radius);
-    border: 1px solid alpha(@window_bg_color, 0.08);
+    border: 1px solid alpha(var(--window-bg-color), 0.08);
 }
 
 window.picker-popup .picker-preview-status {
     margin: 6px;
     padding: 3px 6px;
     border-radius: 6px;
-    background: alpha(@window_bg_color, 0.82);
+    background: alpha(var(--window-bg-color), 0.82);
     color: @secondary_fg_color;
     font-size: 0.8em;
 }
@@ -24,8 +24,8 @@ window.picker-popup button.picker-source:hover {
 }
 
 window.picker-popup button.picker-source.selected {
-    background-color: alpha(@accent_bg_color, 0.16);
-    box-shadow: inset 0 0 0 2px @accent_bg_color;
+    background-color: alpha(var(--accent-bg-color), 0.16);
+    box-shadow: inset 0 0 0 2px var(--accent-bg-color);
 }
 
 window.picker-popup .picker-card {

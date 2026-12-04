@@ -404,7 +404,7 @@ export default ({
             <Gtk.Box
                 name={current().id.toString()}
                 cssClasses={['card', 'vertical']}
-                css={variant === 'popup' ? 'background-color: @window_bg_color;' : ''}
+                css={variant === 'popup' ? 'background-color: var(--window-bg-color);' : ''}
                 orientation={Gtk.Orientation.VERTICAL}
                 ref={(self) => {
                     card = self;
@@ -434,7 +434,7 @@ export default ({
                     <Gtk.Box
                         visible={critical}
                         cssClasses={['error', 'vertical']}
-                        css="background-color: @error_color;"
+                        css="background-color: var(--error-color);"
                         orientation={Gtk.Orientation.VERTICAL}
                         widthRequest={3}
                     />

@@ -478,7 +478,7 @@ function ArrangementCanvas({
                 });
             }}
             onResize={() => canvas?.queue_draw()}
-            css="background: @view_bg_color; border-radius: 8px;"
+            css="background: var(--view-bg-color); border-radius: 8px;"
         />
     );
 }
