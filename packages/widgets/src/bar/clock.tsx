@@ -10,6 +10,7 @@ import {type Accessor, bind, computed, effect, For, onCleanup} from 'gnim';
 import {getPopoverMaxHeight} from '../common/surface';
 import {usePopoverCleanup} from '../common/popoverCleanup';
 import {TimerSection} from '../quicksettings/timer/TimerSection';
+import {createLazyBuilder} from '../common/lazyBuilder';
 
 const CITY_NAMES_PT: Record<string, string> = {
     'Sao Paulo': 'São Paulo',
@@ -179,6 +180,10 @@ export default ({
     });
     const buttonTooltip = computed(() => (timerActive() ? timerDisplay() : fullDate()));
 
+    let popover: Gtk.Popover | null = null;
+    const lazy = createLazyBuilder<'popover'>([
+        ['popover', () => popover?.set_child((<ClockPopover />) as unknown as Gtk.Widget)],
+    ]);
     return (
         <Gtk.MenuButton
             direction={vertical.as((v) => (v ? Gtk.ArrowType.RIGHT : Gtk.ArrowType.UP))}
@@ -206,9 +211,14 @@ export default ({
                 });
             }}
         >
-            <Gtk.Popover slot="popover">
-                <ClockPopover />
-            </Gtk.Popover>
+            <Gtk.Popover
+                slot="popover"
+                ref={(self) => {
+                    const signal = self.connect('show', () => lazy.build('popover'));
+                    popover = self;
+                    onCleanup(() => self.disconnect(signal));
+                }}
+            />
             <ClockLabel
                 hour={hour}
                 minute={minute}

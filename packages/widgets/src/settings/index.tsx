@@ -240,6 +240,14 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         members.push(id);
     }
     const lazy = createLazyBuilder(mounts);
+    // Every handler closes over this window's scope; drop them all so the window can be collected.
+    const links: [GObject.Object, number][] = [];
+    const link = (object: GObject.Object, id: number) => {
+        links.push([object, id]);
+    };
+    onCleanup(() => {
+        for (const [object, id] of links.splice(0)) object.disconnect(id);
+    });
     const sidebar = new Gtk.ListBox({
         selectionMode: Gtk.SelectionMode.SINGLE,
         cssClasses: ['navigation-sidebar'],
@@ -298,7 +306,13 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         maxSidebarWidth: 280,
     });
     const title = new Adw.WindowTitle({title: 'Configurações'});
-    title.bind_property('title', contentPage, 'title', GObject.BindingFlags.SYNC_CREATE);
+    const titleBinding = title.bind_property(
+        'title',
+        contentPage,
+        'title',
+        GObject.BindingFlags.SYNC_CREATE
+    );
+    onCleanup(() => titleBinding.unbind());
     const back = new Gtk.Button({iconName: 'go-previous-symbolic', tooltipText: 'Voltar'});
     const header = new Adw.HeaderBar({titleWidget: title});
     header.pack_start(back);
@@ -429,7 +443,10 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
                 item.add_prefix(new Gtk.Image({iconName: meta(id).icon}));
                 item.add_suffix(new Gtk.Image({iconName: 'go-next-symbolic'}));
                 const nativeItem = item as unknown as Gtk.ListBoxRow;
-                item.connect('activated', () => navigate(id, 'section', nativeItem));
+                link(
+                    item,
+                    item.connect('activated', () => navigate(id, 'section', nativeItem))
+                );
                 list.append(nativeItem);
                 effect(() => nativeItem.set_visible((destinationGates[id] ?? (() => true))()));
             }
@@ -461,10 +478,16 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
         }
     };
     // A signal for the row that is already current must not override the page just chosen.
-    sidebar.connect('row-selected', (_list, row) => {
-        if (row !== sidebarRows.get(lastSection)) activateSection(row);
-    });
-    sidebar.connect('row-activated', (_list, row) => activateSection(row));
+    link(
+        sidebar,
+        sidebar.connect('row-selected', (_list, row) => {
+            if (row !== sidebarRows.get(lastSection)) activateSection(row);
+        })
+    );
+    link(
+        sidebar,
+        sidebar.connect('row-activated', (_list, row) => activateSection(row))
+    );
     const showSearch = () => {
         view = {kind: 'search'};
         stack.set_visible_child_name('search');
@@ -488,130 +511,221 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
             showSection(lastSection);
         }
     };
+    type Entry = {
+        id: SettingsDestination;
+        label: string;
+        subtitle: string;
+        text: string;
+        target?: Gtk.Widget;
+    };
+    const MAX_RESULTS = 30;
+    // Label index per page, built once per search session (cleared when a new query starts so
+    // hardware rows that appeared meanwhile are seen). Keystrokes only filter these strings.
+    const index = new Map<SettingsDestination, Entry[]>();
+    const titleEntries = new Map<SettingsDestination, Entry>();
+    for (const {id} of tasks) {
+        const label = meta(id).title;
+        titleEntries.set(id, {
+            id,
+            label,
+            subtitle: meta(id).summary,
+            text: normalize(`${label} ${meta(id).summary} ${id}`),
+        });
+    }
     let appliedQuery: string | null = null;
-    // Search native labels at query time, including current hardware rows.
-    const updateSearch = (showResults = true) => {
-        const query = normalize(searchEntry.get_text().trim());
-        appliedQuery = query;
-        for (let child = results.get_first_child(); child; child = results.get_first_child())
-            results.remove(child);
-        let count = 0;
-        // Only exact module titles jump ahead; incidental matches retain registry order.
-        const searchTasks = [...tasks].sort(
-            (a, b) =>
-                Number(normalize(meta(b.id).title) === query) -
-                Number(normalize(meta(a.id).title) === query)
-        );
-        if (query)
-            for (const {id} of searchTasks) {
-                const found = new Set<string>();
-                const add = (label: string, subtitle: string, target?: Gtk.Widget) => {
-                    if (
-                        found.has(label) ||
-                        !normalize(`${label} ${subtitle} ${id}`).includes(query)
-                    )
-                        return;
-                    found.add(label);
-                    count++;
-                    const row = new Adw.ActionRow({
-                        title: label,
-                        subtitle: `${meta(id).title} › ${subtitle}`,
-                        activatable: true,
-                        useMarkup: false,
-                    });
-                    row.add_suffix(new Gtk.Image({iconName: 'go-next-symbolic'}));
-                    const nativeRow = row as unknown as Gtk.ListBoxRow;
-                    row.connect('activated', () => {
-                        navigate(id, 'search');
-                        focus(target);
-                    });
-                    results.append(nativeRow);
-                };
-                add(meta(id).title, meta(id).summary);
-                const visit = (widget: Gtk.Widget, group: string) => {
-                    if (!widget.get_visible()) return;
-                    if (widget instanceof Adw.PreferencesGroup) group = widget.get_title() || group;
-                    if (widget instanceof Adw.PreferencesRow) {
-                        const label = widget.get_title();
-                        const subtitle =
-                            widget instanceof Adw.ActionRow ? widget.get_subtitle() : '';
-                        if (label) add(label, `${group} / ${subtitle}`, widget);
-                    } else if (widget instanceof Gtk.Label) add(widget.get_text(), group, widget);
-                    else if (widget instanceof Gtk.Button) {
-                        const label = widget.get_label();
-                        if (label) add(label, group, widget);
-                    }
-                    const tooltip = widget.get_tooltip_text();
-                    if (tooltip) add(tooltip, group, widget);
-                    for (
-                        let child = widget.get_first_child();
-                        child;
-                        child = child.get_next_sibling()
-                    )
-                        visit(child, group);
-                };
-                lazy.build(id);
-                const page = pages.get(id);
-                if (page) visit(page, meta(id).title);
+    let query = '';
+    let shownSignature = '';
+    let indexSource = 0;
+    onCleanup(() => {
+        if (indexSource) GLib.source_remove(indexSource);
+        indexSource = 0;
+        index.clear();
+        titleEntries.clear();
+        pages.clear();
+        sidebarRows.clear();
+        sections.clear();
+    });
+    const indexPage = (id: SettingsDestination) => {
+        lazy.build(id);
+        const out: Entry[] = [];
+        const push = (label: string, subtitle: string, target: Gtk.Widget) =>
+            out.push({id, label, subtitle, text: normalize(`${label} ${subtitle} ${id}`), target});
+        const visit = (widget: Gtk.Widget, group: string) => {
+            if (!widget.get_visible()) return;
+            if (widget instanceof Adw.PreferencesGroup) group = widget.get_title() || group;
+            if (widget instanceof Adw.PreferencesRow) {
+                const label = widget.get_title();
+                const subtitle = widget instanceof Adw.ActionRow ? widget.get_subtitle() : '';
+                if (label) push(label, `${group} / ${subtitle}`, widget);
+            } else if (widget instanceof Gtk.Label) push(widget.get_text(), group, widget);
+            else if (widget instanceof Gtk.Button) {
+                const label = widget.get_label();
+                if (label) push(label, group, widget);
             }
-        results.set_visible(count > 0);
-        empty.set_visible(count === 0);
-        empty.title = query ? 'Nenhuma preferência encontrada' : 'Encontre uma preferência';
-        empty.description = query
-            ? 'Tente outro nome ou uma ação semelhante.'
-            : 'Busque pelo nome de uma preferência ou pelo que você quer fazer.';
+            const tooltip = widget.get_tooltip_text();
+            if (tooltip) push(tooltip, group, widget);
+            for (let child = widget.get_first_child(); child; child = child.get_next_sibling())
+                visit(child, group);
+        };
+        const page = pages.get(id);
+        if (page) visit(page, meta(id).title);
+        index.set(id, out);
+    };
+    const renderResults = () => {
+        const hits: Entry[] = [];
+        const unindexed = tasks.some(({id}) => !index.has(id));
+        if (query) {
+            // Only exact module titles jump ahead; incidental matches retain registry order.
+            const ordered = [...tasks].sort(
+                (a, b) =>
+                    Number(normalize(meta(b.id).title) === query) -
+                    Number(normalize(meta(a.id).title) === query)
+            );
+            for (const {id} of ordered) {
+                if (hits.length >= MAX_RESULTS) break;
+                const seen = new Set<string>();
+                const title = titleEntries.get(id);
+                const candidates = title ? [title, ...(index.get(id) ?? [])] : [];
+                for (const entry of candidates) {
+                    if (hits.length >= MAX_RESULTS) break;
+                    if (seen.has(entry.label) || !entry.text.includes(query)) continue;
+                    seen.add(entry.label);
+                    hits.push(entry);
+                }
+            }
+        }
+        const searching = Boolean(query) && unindexed && hits.length === 0;
+        const signature = hits.map((e) => `${e.id}\0${e.label}\0${e.subtitle}`).join('\n');
+        if (signature !== shownSignature) {
+            shownSignature = signature;
+            for (let child = results.get_first_child(); child; child = results.get_first_child())
+                results.remove(child);
+            for (const entry of hits) {
+                const row = new Adw.ActionRow({
+                    title: entry.label,
+                    subtitle: `${meta(entry.id).title} › ${entry.subtitle}`,
+                    activatable: true,
+                    useMarkup: false,
+                });
+                row.add_suffix(new Gtk.Image({iconName: 'go-next-symbolic'}));
+                row.connect('activated', () => {
+                    navigate(entry.id, 'search');
+                    focus(entry.target);
+                });
+                results.append(row as unknown as Gtk.ListBoxRow);
+            }
+        }
+        results.set_visible(hits.length > 0);
+        empty.set_visible(hits.length === 0);
+        let emptyTitle = 'Nenhuma preferência encontrada';
+        let emptyBody = 'Tente outro nome ou uma ação semelhante.';
+        if (!query) {
+            emptyTitle = 'Encontre uma preferência';
+            emptyBody = 'Busque pelo nome de uma preferência ou pelo que você quer fazer.';
+        } else if (searching) {
+            emptyTitle = 'Buscando…';
+            emptyBody = 'Preparando as páginas para a busca.';
+        }
+        empty.title = emptyTitle;
+        empty.description = emptyBody;
         clearSearch.set_visible(Boolean(query));
+    };
+    // Pages not yet indexed are built/walked one step per idle callback so no frame stalls.
+    const scheduleIndex = () => {
+        if (indexSource) return;
+        indexSource = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            const next = tasks.find(({id}) => !index.has(id));
+            if (!next || !query) {
+                indexSource = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (lazy.pending().includes(next.id)) {
+                lazy.build(next.id);
+                return GLib.SOURCE_CONTINUE;
+            }
+            indexPage(next.id);
+            renderResults();
+            if (tasks.some(({id}) => !index.has(id))) return GLib.SOURCE_CONTINUE;
+            indexSource = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+    const updateSearch = (showResults = true) => {
+        const next = normalize(searchEntry.get_text().trim());
+        if (next && !query) index.clear();
+        query = next;
+        appliedQuery = next;
+        renderResults();
+        if (query) scheduleIndex();
         if (showResults) showSearch();
     };
-    searchEntry.connect('search-changed', () => {
-        // Enter can render and open a result before GTK's debounce fires.
-        // Do not let that late signal recreate rows or replace the destination.
-        const query = normalize(searchEntry.get_text().trim());
-        if (query === appliedQuery) return;
-        if (searchEntry.get_text().trim()) updateSearch();
-        else {
-            updateSearch(false);
-            if (view.kind === 'search') showSection(lastSection);
-        }
-    });
-    searchEntry.connect('activate', () => {
-        if (!searchEntry.get_text().trim()) return;
-        // SearchEntry debounces search-changed; Enter must use the current query.
-        updateSearch();
-        const first = results.get_row_at_index(0);
-        if (first) first.activate();
-    });
-    searchEntry.connect('stop-search', () => {
-        if (view.kind === 'module' && view.from === 'search') goBack();
-        else if (searchEntry.get_text()) searchEntry.set_text('');
-        else goBack();
-    });
-    clearSearch.connect('clicked', () => {
-        searchEntry.set_text('');
-        showSection(lastSection);
-    });
-    back.connect('clicked', goBack);
-    split.connect('notify::collapsed', updateBack);
-    split.connect('notify::show-content', updateBack);
+    link(
+        searchEntry,
+        searchEntry.connect('search-changed', () => {
+            // Enter can render and open a result before GTK's debounce fires.
+            // Do not let that late signal recreate rows or replace the destination.
+            const next = normalize(searchEntry.get_text().trim());
+            if (next === appliedQuery) return;
+            if (searchEntry.get_text().trim()) updateSearch();
+            else {
+                updateSearch(false);
+                if (view.kind === 'search') showSection(lastSection);
+            }
+        })
+    );
+    link(
+        searchEntry,
+        searchEntry.connect('activate', () => {
+            if (!searchEntry.get_text().trim()) return;
+            // Enter must use the current query and the complete index.
+            updateSearch();
+            for (const {id} of tasks) if (!index.has(id)) indexPage(id);
+            renderResults();
+            const first = results.get_row_at_index(0);
+            if (first) first.activate();
+        })
+    );
+    link(
+        searchEntry,
+        searchEntry.connect('stop-search', () => {
+            if (view.kind === 'module' && view.from === 'search') goBack();
+            else if (searchEntry.get_text()) searchEntry.set_text('');
+            else goBack();
+        })
+    );
+    link(
+        clearSearch,
+        clearSearch.connect('clicked', () => {
+            searchEntry.set_text('');
+            showSection(lastSection);
+        })
+    );
+    link(back, back.connect('clicked', goBack));
+    link(split, split.connect('notify::collapsed', updateBack));
+    link(split, split.connect('notify::show-content', updateBack));
     const controller = new Gtk.EventControllerKey();
-    controller.connect('key-pressed', (_controller, key, _keycode, modifiers) => {
-        if (modifiers & Gdk.ModifierType.CONTROL_MASK) {
-            if (key === Gdk.KEY_f || key === Gdk.KEY_F) {
-                showSearch();
-                focus(searchEntry);
+    onCleanup(() => window.remove_controller(controller));
+    link(
+        controller,
+        controller.connect('key-pressed', (_controller, key, _keycode, modifiers) => {
+            if (modifiers & Gdk.ModifierType.CONTROL_MASK) {
+                if (key === Gdk.KEY_f || key === Gdk.KEY_F) {
+                    showSearch();
+                    focus(searchEntry);
+                    return true;
+                }
+                if (key === Gdk.KEY_w || key === Gdk.KEY_W) {
+                    window.close();
+                    return true;
+                }
+            }
+            if (key === Gdk.KEY_Escape && back.visible) {
+                goBack();
                 return true;
             }
-            if (key === Gdk.KEY_w || key === Gdk.KEY_W) {
-                window.close();
-                return true;
-            }
-        }
-        if (key === Gdk.KEY_Escape && back.visible) {
-            goBack();
-            return true;
-        }
-        return false;
-    });
+            return false;
+        })
+    );
     window.add_controller(controller);
     navigators.set(window, {
         navigate: (id) =>
@@ -623,7 +737,7 @@ export const createSettingsWindow = (initialDestination?: SettingsDestination): 
             sections.get(meta(initialDestination).group)?.length === 1 ? 'sidebar' : 'section'
         );
     else showSection(meta('appearance').group);
-    updateSearch(false);
-    lazy.prebuild();
+    renderResults();
+    lazy.prebuild(2000);
     return window;
 };

@@ -7,7 +7,9 @@ export interface LazyBuilder<Id> {
     /** Build every pending entry now (e.g. before a search walks the widgets). */
     buildAll(): void;
     /** Build the rest one entry per idle callback, below frame-clock priority. */
-    prebuild(): void;
+    prebuild(delayMs?: number): void;
+    /** Ids not built yet, in registration order. */
+    pending(): Id[];
 }
 
 /**
@@ -39,15 +41,27 @@ export function createLazyBuilder<Id>(entries: Iterable<[Id, () => void]>): Lazy
         buildAll() {
             for (const id of [...pending.keys()]) build(id);
         },
-        prebuild() {
+        prebuild(delayMs = 0) {
             if (source || pending.size === 0) return;
-            source = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            const step = () => {
                 const [next] = pending.keys();
                 if (next !== undefined) build(next);
                 if (pending.size > 0) return GLib.SOURCE_CONTINUE;
                 source = 0;
                 return GLib.SOURCE_REMOVE;
+            };
+            if (delayMs <= 0) {
+                source = GLib.idle_add(GLib.PRIORITY_LOW, step);
+                return;
+            }
+            // Wait until the window has been quiet, then build one entry per low-priority idle.
+            source = GLib.timeout_add(GLib.PRIORITY_LOW, delayMs, () => {
+                source = GLib.idle_add(GLib.PRIORITY_LOW, step);
+                return GLib.SOURCE_REMOVE;
             });
+        },
+        pending() {
+            return [...pending.keys()];
         },
     };
 }

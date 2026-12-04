@@ -6,6 +6,8 @@ import {FrecencyManager, rerankByBoost} from './frecency';
 
 export type LauncherMode = 'apps' | 'clipboard';
 export type ListItem = Apps.Application | ClipboardEntry;
+/** Most app rows the launcher shows; typing narrows the list instead of scrolling it. */
+export const LAUNCHER_RESULT_LIMIT = 12;
 
 export interface LauncherResult {
     mode: LauncherMode;
@@ -27,15 +29,19 @@ export function launcherSearch(query: string): LauncherResult {
         return {mode: 'clipboard', items, frecencyHasData: false};
     }
 
+    const fm = FrecencyManager.get_default();
     if (query.trim() === '') {
-        const fm = FrecencyManager.get_default();
-        const items = fm.rankByFrecency(getAppList(), (app) => app.entry ?? app.name ?? '');
+        const items = fm
+            .rankByFrecency(getAppList(), (app) => app.entry ?? app.name ?? '')
+            .slice(0, LAUNCHER_RESULT_LIMIT);
         return {mode: 'apps', items, frecencyHasData: fm.hasData};
     }
 
-    const fm = FrecencyManager.get_default();
-    const items = rerankByBoost(fuzzyQuery(query), (app) =>
-        fm.getSearchBoost(app.entry ?? app.name ?? '')
-    );
-    return {mode: 'apps', items, frecencyHasData: fm.hasData};
+    const boost = fm.getSearchBoostFn();
+    const items = rerankByBoost(fuzzyQuery(query), (app) => boost(app.entry ?? app.name ?? ''));
+    return {
+        mode: 'apps',
+        items: items.slice(0, LAUNCHER_RESULT_LIMIT),
+        frecencyHasData: fm.hasData,
+    };
 }

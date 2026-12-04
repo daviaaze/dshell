@@ -15,6 +15,7 @@
         "deps:check": "OUT_DIR=$(mktemp -d) bash scripts/deps-graph.sh",
         "test": "nix develop -c bash scripts/test.sh",
         "test:py": "nix develop -c python3 -m unittest discover -s scripts -p 'test_*.py'",
+        "perf:baseline": "nix develop --impure -c python3 scripts/perf_baseline.py",
         "build": "nix build",
         "dev": "bash scripts/dev.sh",
         "syntax": "mkdir -p /tmp/esbuild-check && esbuild apps/shell/src/main.ts apps/shell/src/compositor.ts --bundle --format=esm --external:gi://* --external:resource://* --external:system --external:gettext --external:gnim --external:gnim/* --external:gnim-schemas --outdir=/tmp/esbuild-check && rm -rf /tmp/esbuild-check"

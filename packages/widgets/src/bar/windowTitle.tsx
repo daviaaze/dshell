@@ -23,7 +23,6 @@ export default ({
                 const clientClass = bind(focused, 'class');
                 const title = computed(() => clientTitle() || clientClass() || '');
                 const appIcon = computed(() => {
-                    clientTitle();
                     clientClass();
                     return getAppIcon(focused);
                 });

@@ -110,6 +110,12 @@ export class FrecencyManager extends GObject {
         return computeFrecency(entry, Date.now());
     }
 
+    /** Boost function over one score snapshot — avoids a storage lookup per app per query. */
+    getSearchBoostFn(): (desktopId: string) => number {
+        const scores = this.getAllScores();
+        return (desktopId) => 1 + SEARCH_BOOST * (scores.get(desktopId) ?? 0);
+    }
+
     /**
      * Get all frecency entries with their computed scores.
      */

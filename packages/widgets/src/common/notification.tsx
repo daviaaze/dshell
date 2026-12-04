@@ -1,11 +1,11 @@
 import Adw from 'gi://Adw?version=1';
 import type Notifd from 'gi://AstalNotifd';
+import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
 import {IconNames} from '@shade/core/iconNames';
 import {relativeTime} from '@shade/core/time';
-import {tickWhileAttached} from '@shade/core/widgetTimer';
 import {
     type Accessor,
     computed,
@@ -24,21 +24,22 @@ import {
     type NotificationActionButton,
     type NotificationVariant,
 } from './notificationModel';
+import {
+    type NotificationSnapshot,
+    relativeTimeDelayMs,
+    reuseActionButtons,
+    sameSnapshot,
+} from './notificationSnapshot';
+import {watchScaledImage} from './scaledImage';
 import {COMPACT_SURFACE_PADDING} from './surface';
 
-interface NotificationSnapshot {
-    summary: string;
-    body: string;
-    appName: string;
-    appIcon: string;
-    time: number;
-    image: string;
-    urgency: number;
-    actions: Notifd.Action[];
-}
+/** Progress is a thin bar; 10 Hz is enough and wakes the loop a fifth as often as 50 ms did. */
+const PROGRESS_TICK_MS = 100;
 
 /** Update properties in place, including when the daemon replaces an object with the same id. */
-function notificationSnapshot(source: Accessor<Notifd.Notification>): Accessor<NotificationSnapshot> {
+function notificationSnapshot(
+    source: Accessor<Notifd.Notification>
+): Accessor<NotificationSnapshot> {
     const read = (notification: Notifd.Notification): NotificationSnapshot => ({
         summary: notification.summary,
         body: notification.body,
@@ -47,9 +48,10 @@ function notificationSnapshot(source: Accessor<Notifd.Notification>): Accessor<N
         time: notification.time,
         image: notification.image,
         urgency: notification.urgency,
-        actions: notification.actions,
+        actions: notification.actions.map(({id, label}) => ({id, label})),
     });
-    const [snapshot, setSnapshot] = createState(read(source()));
+    // Value equality: a `notify` that changed nothing visible must not rerun any effect.
+    const [snapshot, setSnapshot] = createState(read(source()), {equals: sameSnapshot});
     effect(() => {
         const notification = source();
         const refresh = () => setSnapshot(read(notification));
@@ -58,6 +60,35 @@ function notificationSnapshot(source: Accessor<Notifd.Notification>): Accessor<N
         onCleanup(() => notification.disconnect(signal));
     });
     return snapshot;
+}
+
+/**
+ * Run `tick` while `widget` is mapped, then again after the delay it returns (null stops until
+ * the next map). Unlike a free-running timer, nothing wakes the main loop for a hidden card.
+ * The returned function restarts the cycle now, e.g. after the input of `tick` changed.
+ */
+function tickWhileMapped(widget: Gtk.Widget, tick: () => number | null): () => void {
+    let source = 0;
+    const stop = () => {
+        if (source === 0) return;
+        GLib.source_remove(source);
+        source = 0;
+    };
+    const run = () => {
+        stop();
+        if (!widget.get_mapped()) return;
+        const delay = tick();
+        if (delay === null) return;
+        source = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            source = 0;
+            run();
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+    widget.connect('map', run);
+    widget.connect('unmap', stop);
+    widget.connect('destroy', stop);
+    return run;
 }
 
 /** Pango rejects unbalanced or unknown tags; render those bodies as literal text. */
@@ -81,6 +112,7 @@ function CardHeader({
     closeOpacity: Accessor<number>;
     onClose: () => void;
 }) {
+    const time = computed(() => snapshot().time);
     return (
         <Gtk.Box spacing={8}>
             <Gtk.Image
@@ -99,12 +131,20 @@ function CardHeader({
             />
             <Gtk.Label
                 cssClasses={['caption', 'dimmed', 'numeric']}
-                label={snapshot.as((n) => relativeTime(n.time))}
-                ref={(self) =>
-                    tickWhileAttached(self, 1000, () => {
-                        self.label = relativeTime(snapshot().time);
-                    })
-                }
+                label={time.as((t) => relativeTime(t))}
+                ref={(self) => {
+                    // Seconds while the card is young, then once per minute/hour/day, and
+                    // nothing at all while the card is not on screen.
+                    const refresh = tickWhileMapped(self, () => {
+                        const t = time();
+                        self.label = relativeTime(t);
+                        return relativeTimeDelayMs(Date.now() / 1000 - t);
+                    });
+                    effect(() => {
+                        time();
+                        refresh();
+                    });
+                }}
             />
             <Gtk.Button
                 cssClasses={['flat', 'circular']}
@@ -131,6 +171,9 @@ function CardMessage({
     variant: NotificationVariant;
 }) {
     const bounds = notificationTextBounds(variant);
+    const image = computed(() => snapshot().image);
+    const body = computed(() => snapshot().body);
+    const imageSize = variant === 'popup' ? 48 : 64;
     return (
         <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={8} hexpand>
             <Gtk.Box spacing={8}>
@@ -166,13 +209,17 @@ function CardMessage({
                 <Gtk.Image
                     visible={snapshot.as((n) => !!n.image)}
                     ref={(self) =>
-                        effect(() => {
-                            const image = snapshot().image;
-                            if (image) self.set_from_file(image);
-                            else self.clear();
-                        })
+                        watchScaledImage(
+                            image,
+                            imageSize * 2,
+                            (texture) => {
+                                if (texture) self.set_from_paintable(texture);
+                                else self.clear();
+                            },
+                            'notification'
+                        )
                     }
-                    pixelSize={variant === 'popup' ? 48 : 64}
+                    pixelSize={imageSize}
                     valign={Gtk.Align.START}
                 />
                 <Gtk.Label
@@ -181,15 +228,18 @@ function CardMessage({
                     wrap
                     wrapMode={Pango.WrapMode.WORD_CHAR}
                     lines={bounds.bodyLines}
-                    ellipsize={bounds.bodyLines > 0 ? Pango.EllipsizeMode.END : Pango.EllipsizeMode.NONE}
+                    ellipsize={
+                        bounds.bodyLines > 0 ? Pango.EllipsizeMode.END : Pango.EllipsizeMode.NONE
+                    }
                     widthChars={1}
                     maxWidthChars={40}
                     hexpand
                     xalign={0}
                     ref={(self) =>
                         effect(() => {
-                            const text = snapshot().body;
-                            if (/<[a-zA-Z/]/.test(text) && isValidMarkup(text)) self.set_markup(text);
+                            const text = body();
+                            if (/<[a-zA-Z/]/.test(text) && isValidMarkup(text))
+                                self.set_markup(text);
                             else self.set_text(text);
                         })
                     }
@@ -280,15 +330,20 @@ export default ({
 }) => {
     const current = prop(notification);
     const snapshot = notificationSnapshot(current);
-    const critical = snapshot.as((n) => notificationUrgency(n.urgency).critical);
-    const actions = snapshot.as((n) => actionButtons(n.actions));
-    const defaultEnabled = snapshot.as(
-        (n) => showActions && !!onDefaultAction && hasDefaultAction(n.actions)
+    const critical = computed(() => notificationUrgency(snapshot().urgency).critical);
+    let lastButtons: NotificationActionButton[] = [];
+    const actions = computed(() => {
+        lastButtons = reuseActionButtons(lastButtons, actionButtons(snapshot().actions));
+        return lastButtons;
+    });
+    const defaultEnabled = computed(
+        () => showActions && !!onDefaultAction && hasDefaultAction(snapshot().actions)
     );
     const [hovered, setHovered] = createState(false);
     const [focused, setFocused] = createState(false);
-    const closeOpacity = computed(() => variant !== 'popup' || hovered() || focused() ? 1 : 0);
-    const closeLabel = variant === 'popup' ? 'Fechar aviso de notificação' : 'Dispensar notificação';
+    const closeOpacity = computed(() => (variant !== 'popup' || hovered() || focused() ? 1 : 0));
+    const closeLabel =
+        variant === 'popup' ? 'Fechar aviso de notificação' : 'Dispensar notificação';
     let card: Gtk.Box;
 
     const content = (
@@ -300,27 +355,31 @@ export default ({
                 onClose={() => closeAction(current(), card)}
             />
             <For each={defaultEnabled.as((enabled) => [enabled])}>
-                {(enabled: boolean) => enabled ? (
-                    <Gtk.Button
-                        cssClasses={['flat']}
-                        css="padding: 0;"
-                        tooltipText="Abrir notificação"
-                        onClicked={() => onDefaultAction?.()}
-                        ref={(self) => self.set_cursor_from_name('pointer')}
-                    >
+                {(enabled: boolean) =>
+                    enabled ? (
+                        <Gtk.Button
+                            cssClasses={['flat']}
+                            css="padding: 0;"
+                            tooltipText="Abrir notificação"
+                            onClicked={() => onDefaultAction?.()}
+                            ref={(self) => self.set_cursor_from_name('pointer')}
+                        >
+                            <CardMessage snapshot={snapshot} variant={variant} />
+                        </Gtk.Button>
+                    ) : (
                         <CardMessage snapshot={snapshot} variant={variant} />
-                    </Gtk.Button>
-                ) : (
-                    <CardMessage snapshot={snapshot} variant={variant} />
-                )}
+                    )
+                }
             </For>
             {showProgress && progress ? (
                 <Gtk.ProgressBar
                     visible={critical.as((value) => !value)}
                     fraction={progress()}
                     ref={(self) =>
-                        tickWhileAttached(self, 50, () => {
-                            self.fraction = progress();
+                        tickWhileMapped(self, () => {
+                            const fraction = progress();
+                            if (fraction !== self.fraction) self.fraction = fraction;
+                            return fraction > 0 ? PROGRESS_TICK_MS : null;
                         })
                     }
                 />
@@ -391,7 +450,9 @@ export default ({
                         >
                             {content}
                         </Gtk.ScrolledWindow>
-                    ) : content}
+                    ) : (
+                        content
+                    )}
                 </Gtk.Box>
             </Gtk.Box>
         </Adw.Clamp>

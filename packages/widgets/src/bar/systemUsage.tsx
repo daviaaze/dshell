@@ -21,6 +21,7 @@ import {bind, computed, onCleanup, effect, untrack} from 'gnim';
 import {usePopoverCleanup} from '../common/popoverCleanup';
 import {setAccessibleName} from '../common/iconButton';
 import {UsageGraph} from '../common/usageGraph';
+import {createLazyBuilder} from '../common/lazyBuilder';
 import {openSettings} from '../settings/settingsOpen';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -881,6 +882,21 @@ export default ({
         const source = isRemote() ? remote.hostname() || 'Homelab' : 'Local';
         return `${source} · CPU ${ratesReady() ? percent(usage.cpu()) : '—'} · RAM ${percent(usage.memory())}`;
     });
+    const lazy = createLazyBuilder<'popover'>([
+        [
+            'popover',
+            () =>
+                popover?.set_child(
+                    (
+                        <SystemUsagePopover
+                            onOpenMonitor={openMonitor}
+                            usage={usage}
+                            isRemote={isRemote}
+                        />
+                    ) as unknown as Gtk.Widget
+                ),
+        ],
+    ]);
     return (
         <Gtk.MenuButton
             visible={visible}
@@ -899,14 +915,13 @@ export default ({
                 ref={(self) => {
                     popover = self;
                     self.connect('show', () => {
+                        lazy.build('popover');
                         popoverShown = true;
                         syncSubscriptions();
                     });
                     self.connect('hide', stop);
                 }}
-            >
-                <SystemUsagePopover onOpenMonitor={openMonitor} usage={usage} isRemote={isRemote} />
-            </Gtk.Popover>
+            />
             <Gtk.Box
                 orientation={vertical.as((value) =>
                     value ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL

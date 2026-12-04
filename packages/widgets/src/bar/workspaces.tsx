@@ -17,15 +17,11 @@ export function bindWorkspaceClientIcon(
     resolveIcon: (client: Hyprland.Client) => string = getAppIcon
 ): Accessor<string> {
     const clientClass = bind(client, 'class');
-    const clientTitle = bind(client, 'title');
     const initialClass = bind(client, 'initial-class');
-    const initialTitle = bind(client, 'initial-title');
 
     return computed(() => {
         clientClass();
-        clientTitle();
         initialClass();
-        initialTitle();
         return resolveIcon(client);
     });
 }

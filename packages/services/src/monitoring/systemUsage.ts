@@ -191,6 +191,21 @@ function pushHistory(history: number[], value: number): number[] {
     return next;
 }
 
+/** Structural equality for plain sample data, so unchanged readings do not notify subscribers. */
+export function deepEqual(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    const keysA = Object.keys(a);
+    if (keysA.length !== Object.keys(b).length) return false;
+    return keysA.every((key) =>
+        deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
+    );
+}
+const EQUAL = {equals: deepEqual};
+/** Displays show whole percents; sub-percent jitter must not wake the bar every tick. */
+const samePercent = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
+
 const POLL_INTERVAL_PROCESSES = 2000;
 let pageSize: number | null = null;
 const AT_PAGESZ = 6;
@@ -323,6 +338,8 @@ export default class SystemUsage {
     #bindCount = 0;
     #fastTimer: number | null = null;
     #slowTimer: number | null = null;
+    #tempTimer: number | null = null;
+    #temperatureCount = 0;
     #procTimer: number | null = null;
     #procSubscribers = 0;
     #lastProcTimes: Map<number, ProcTimes> | null = null;
@@ -380,29 +397,33 @@ export default class SystemUsage {
     #setDiskAvailable: (v: boolean) => void;
 
     constructor() {
-        [this.#cpu, this.#setCpu] = createState(0);
-        [this.#memory, this.#setMemory] = createState(0);
+        [this.#cpu, this.#setCpu] = createState(0, {equals: samePercent});
+        [this.#memory, this.#setMemory] = createState(0, {equals: samePercent});
         [this.#disk, this.#setDisk] = createState(0);
         [this.#temp, this.#setTemp] = createState(0);
         [this.#tempAvailable, this.#setTempAvailable] = createState(false);
-        [this.#cpuHistory, this.#setCpuHistory] = createState<number[]>([]);
-        [this.#memoryHistory, this.#setMemoryHistory] = createState<number[]>([]);
-        [this.#netRxHistory, this.#setNetRxHistory] = createState<number[]>([]);
-        [this.#netTxHistory, this.#setNetTxHistory] = createState<number[]>([]);
-        [this.#net, this.#setNet] = createState({rx: 0, tx: 0});
-        [this.#memoryBytes, this.#setMemoryBytes] = createState({used: 0, total: 0});
-        [this.#swapBytes, this.#setSwapBytes] = createState({used: 0, total: 0});
-        [this.#diskBytes, this.#setDiskBytes] = createState({used: 0, total: 0});
-        [this.#loadAverage, this.#setLoadAverage] = createState<[number, number, number]>([
-            0, 0, 0,
-        ]);
+        [this.#cpuHistory, this.#setCpuHistory] = createState<number[]>([], EQUAL);
+        [this.#memoryHistory, this.#setMemoryHistory] = createState<number[]>([], EQUAL);
+        [this.#netRxHistory, this.#setNetRxHistory] = createState<number[]>([], EQUAL);
+        [this.#netTxHistory, this.#setNetTxHistory] = createState<number[]>([], EQUAL);
+        [this.#net, this.#setNet] = createState({rx: 0, tx: 0}, EQUAL);
+        [this.#memoryBytes, this.#setMemoryBytes] = createState({used: 0, total: 0}, EQUAL);
+        [this.#swapBytes, this.#setSwapBytes] = createState({used: 0, total: 0}, EQUAL);
+        [this.#diskBytes, this.#setDiskBytes] = createState({used: 0, total: 0}, EQUAL);
+        [this.#loadAverage, this.#setLoadAverage] = createState<[number, number, number]>(
+            [0, 0, 0],
+            EQUAL
+        );
         [this.#uptime, this.#setUptime] = createState(0);
-        [this.#topProcesses, this.#setTopProcesses] = createState<ProcessUsage[]>([]);
-        [this.#cpuCores, this.#setCpuCores] = createState<CpuCoreUsage[]>([]);
+        [this.#topProcesses, this.#setTopProcesses] = createState<ProcessUsage[]>([], EQUAL);
+        [this.#cpuCores, this.#setCpuCores] = createState<CpuCoreUsage[]>([], EQUAL);
         [this.#cpuModel, this.#setCpuModel] = createState('');
         [this.#cpuFrequencyMHz, this.#setCpuFrequencyMHz] = createState<number | null>(null);
-        [this.#memoryDetails, this.#setMemoryDetails] = createState<MemoryDetails | null>(null);
-        [this.#networkInterfaces, this.#setNetworkInterfaces] = createState<string[]>([]);
+        [this.#memoryDetails, this.#setMemoryDetails] = createState<MemoryDetails | null>(
+            null,
+            EQUAL
+        );
+        [this.#networkInterfaces, this.#setNetworkInterfaces] = createState<string[]>([], EQUAL);
         [this.#netAvailable, this.#setNetAvailable] = createState(false);
         [this.#diskAvailable, this.#setDiskAvailable] = createState(false);
         const info = parseCpuInfo(readProcFile('/proc/cpuinfo') ?? '');
@@ -496,8 +517,9 @@ export default class SystemUsage {
             this.#setNet({rx: 0, tx: 0});
             this.#setCpuCores([]);
             if (this.#fastTimer !== null) {
-                this.#pause();
-                this.#resume();
+                GLib.source_remove(this.#fastTimer);
+                this.#fastTimer = null;
+                this.#syncTimers();
             }
         }
         if (old.networkInterface !== options.networkInterface) {
@@ -521,13 +543,8 @@ export default class SystemUsage {
         this.#procSubscribers++;
         if (this.#procSubscribers === 1) {
             this.#sampleProcesses();
-            this.#procTimer = GLib.timeout_add(
-                GLib.PRIORITY_DEFAULT,
-                POLL_INTERVAL_PROCESSES,
-                () => {
-                    this.#sampleProcesses();
-                    return GLib.SOURCE_CONTINUE;
-                }
+            this.#procTimer = this.#addTimer(POLL_INTERVAL_PROCESSES, () =>
+                this.#sampleProcesses()
             );
         }
         let active = true;
@@ -581,15 +598,25 @@ export default class SystemUsage {
         if (userTempPath !== undefined) this.configure({...this.#options, tempPath: userTempPath});
         this.start();
     }
+    /** Full sampling (CPU, memory, network, disk, temperature) for visible consumers. */
     subscribe(): () => void {
         this.#bindCount++;
-        if (this.#bindCount === 1) this.#resume();
+        this.#syncTimers();
+        return this.#releaser(() => this.#bindCount--);
+    }
+    /** Temperature-only sampling at the slow interval, for background consumers such as alerts. */
+    subscribeTemperature(): () => void {
+        this.#temperatureCount++;
+        this.#syncTimers();
+        return this.#releaser(() => this.#temperatureCount--);
+    }
+    #releaser(release: () => void): () => void {
         let active = true;
         return () => {
             if (!active) return;
             active = false;
-            this.#bindCount = Math.max(0, this.#bindCount - 1);
-            if (this.#bindCount === 0) this.#pause();
+            release();
+            this.#syncTimers();
         };
     }
     start(userTempPath?: string): void {
@@ -597,28 +624,41 @@ export default class SystemUsage {
         if (this.#started) return;
         this.#started = true;
         this.#tempPath = this.#options.tempPath || findTemperaturePath();
-        this.#resume();
+        this.#syncTimers();
     }
-    #resume(): void {
-        if (this.#fastTimer !== null || this.#bindCount === 0) return;
-        this.#sample();
-        this.#fastTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.#options.intervalMs, () => {
+    /** Seconds-multiple periods use timeout_add_seconds so wakeups coalesce with other timers. */
+    #addTimer(ms: number, tick: () => void): number {
+        const callback = () => {
+            tick();
+            return GLib.SOURCE_CONTINUE;
+        };
+        return ms % 1000 === 0
+            ? GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ms / 1000, callback)
+            : GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, callback);
+    }
+    #syncTimers(): void {
+        const full = this.#bindCount > 0;
+        const temperatureOnly = !full && this.#temperatureCount > 0;
+        if (full && this.#fastTimer === null) {
             this.#sampleFast();
-            return GLib.SOURCE_CONTINUE;
-        });
-        this.#slowTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_INTERVAL_SLOW, () => {
-            this.#sampleSlow();
-            return GLib.SOURCE_CONTINUE;
-        });
-    }
-    #pause(): void {
-        if (this.#fastTimer !== null) {
+            this.#fastTimer = this.#addTimer(this.#options.intervalMs, () => this.#sampleFast());
+        } else if (!full && this.#fastTimer !== null) {
             GLib.source_remove(this.#fastTimer);
             this.#fastTimer = null;
         }
-        if (this.#slowTimer !== null) {
+        if (full && this.#slowTimer === null) {
+            this.#sampleSlow();
+            this.#slowTimer = this.#addTimer(POLL_INTERVAL_SLOW, () => this.#sampleSlow());
+        } else if (!full && this.#slowTimer !== null) {
             GLib.source_remove(this.#slowTimer);
             this.#slowTimer = null;
+        }
+        if (temperatureOnly && this.#tempTimer === null) {
+            this.#sampleTemperature();
+            this.#tempTimer = this.#addTimer(POLL_INTERVAL_SLOW, () => this.#sampleTemperature());
+        } else if (!temperatureOnly && this.#tempTimer !== null) {
+            GLib.source_remove(this.#tempTimer);
+            this.#tempTimer = null;
         }
     }
     #sampleFast(): void {
@@ -710,6 +750,9 @@ export default class SystemUsage {
         if (load) this.#setLoadAverage([Number(load[0]), Number(load[1]), Number(load[2])]);
         const uptime = readProcFile('/proc/uptime');
         if (uptime) this.#setUptime(Number(uptime.split(' ')[0]));
+        this.#sampleTemperature();
+    }
+    #sampleTemperature(): void {
         if (!this.#tempPath || this.#tempFailed) return;
         try {
             const [success, contents] = Gio.File.new_for_path(this.#tempPath).load_contents(null);
@@ -723,10 +766,6 @@ export default class SystemUsage {
             this.#setTempAvailable(false);
             if (this.#options.tempPath) this.#tempFailed = true;
         }
-    }
-    #sample(): void {
-        this.#sampleFast();
-        this.#sampleSlow();
     }
 }
 

@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib?version=2.0';
 import SystemUsage, {
     DEFAULT_USAGE_OPTIONS,
+    deepEqual,
     calculateCoreUsage,
     parseCpuCounters,
     parseCpuInfo,
@@ -24,7 +25,8 @@ describe('SystemUsage pure metrics', () => {
     });
 
     it('selects aggregate or a named network interface without fabricating absent interfaces', () => {
-        const sample = 'Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n lo: 900 0 0 0 0 0 0 0 800 0\n enp1s0: 1000 0 0 0 0 0 0 0 2000 0\n wlan0: 300 0 0 0 0 0 0 0 500 0';
+        const sample =
+            'Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n lo: 900 0 0 0 0 0 0 0 800 0\n enp1s0: 1000 0 0 0 0 0 0 0 2000 0\n wlan0: 300 0 0 0 0 0 0 0 500 0';
         expect(parseNetworkCounters(sample).interfaces).toEqual(['lo', 'enp1s0', 'wlan0']);
         expect(parseNetworkCounters(sample).counters).toEqual({rx: 1300, tx: 2500});
         expect(parseNetworkCounters(sample, 'wlan0').counters).toEqual({rx: 300, tx: 500});
@@ -32,9 +34,19 @@ describe('SystemUsage pure metrics', () => {
     });
 
     it('parses memory details and leaves unavailable CPU frequency unknown', () => {
-        expect(parseMemoryDetails('MemFree: 10 kB\nMemAvailable: 30 kB\nCached: 20 kB\nSReclaimable: 4 kB')).toEqual({available: 30720, cached: 24576, free: 10240});
-        expect(parseCpuInfo('model name : Example CPU\ncpu MHz : 2000\ncpu MHz : 2400')).toEqual({model: 'Example CPU', frequencyMHz: 2200});
-        expect(parseCpuInfo('Hardware : ARM Example')).toEqual({model: 'ARM Example', frequencyMHz: null});
+        expect(
+            parseMemoryDetails(
+                'MemFree: 10 kB\nMemAvailable: 30 kB\nCached: 20 kB\nSReclaimable: 4 kB'
+            )
+        ).toEqual({available: 30720, cached: 24576, free: 10240});
+        expect(parseCpuInfo('model name : Example CPU\ncpu MHz : 2000\ncpu MHz : 2400')).toEqual({
+            model: 'Example CPU',
+            frequencyMHz: 2200,
+        });
+        expect(parseCpuInfo('Hardware : ARM Example')).toEqual({
+            model: 'ARM Example',
+            frequencyMHz: null,
+        });
     });
 
     it('sorts full process candidates by selected metric before truncating', () => {
@@ -63,16 +75,21 @@ describe('SystemUsage filesystem refresh', () => {
         let watchAvailability: (() => void) | null = null;
         try {
             await initial.promise;
-            const refreshed = Promise.withResolvers<void>();
             let unavailable = false;
             watchAvailability = usage.diskAvailable.subscribe(() => {
                 if (!usage.diskAvailable()) unavailable = true;
             });
-            watchRefresh = usage.diskBytes.subscribe(() => refreshed.resolve());
+            watchRefresh = usage.diskBytes.subscribe(() => undefined);
             // A changed option requests a new slow sample, without changing filesystem.
             usage.configure({...options, processCount: options.processCount + 1});
             expect(usage.diskAvailable()).toBe(true);
-            await refreshed.promise;
+            // An unchanged reading no longer notifies, so give the async query time to finish.
+            const settled = Promise.withResolvers<void>();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                settled.resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            await settled.promise;
             expect(unavailable).toBe(false);
             expect(usage.diskAvailable()).toBe(true);
         } finally {
@@ -81,6 +98,26 @@ describe('SystemUsage filesystem refresh', () => {
             watchAvailability?.();
             release();
         }
+    });
+});
+
+describe('SystemUsage sampling scope', () => {
+    it('temperature-only subscription does not run the full CPU/memory sampler', () => {
+        const usage = new SystemUsage();
+        usage.start();
+        const releaseTemperature = usage.subscribeTemperature();
+        expect(usage.memoryBytes().total).toBe(0);
+        const releaseFull = usage.subscribe();
+        expect(usage.memoryBytes().total > 0).toBe(true);
+        releaseFull();
+        releaseTemperature();
+    });
+
+    it('compares sample data structurally so repeated readings do not notify', () => {
+        expect(deepEqual({a: [1, {b: 2}]}, {a: [1, {b: 2}]})).toBe(true);
+        expect(deepEqual([1, 2], [1, 3])).toBe(false);
+        expect(deepEqual([], {})).toBe(false);
+        expect(deepEqual({used: 1, total: 2}, {used: 1, total: 3})).toBe(false);
     });
 });
 

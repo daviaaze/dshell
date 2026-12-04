@@ -16,6 +16,13 @@ describe('FrecencyManager', () => {
         const b = FrecencyManager.get_default();
         expect(a).toBe(b);
     });
+
+    it('snapshot boost matches per-id boost and is neutral for unknown ids', () => {
+        const fm = FrecencyManager.get_default();
+        const boost = fm.getSearchBoostFn();
+        expect(boost('no-such-app.desktop')).toBe(1);
+        expect(boost('no-such-app.desktop')).toBe(fm.getSearchBoost('no-such-app.desktop'));
+    });
 });
 
 describe('computeFrecency', () => {

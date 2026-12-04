@@ -10,6 +10,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import logger from '@shade/core/logger';
 import MediaController from '@shade/services/session/mediaController';
 import {bind, createState, For, type JSX} from 'gnim';
+import {watchScaledImage} from '../common/scaledImage';
 
 // ── Widget Interface ────────────────────────────────────────────
 
@@ -72,7 +73,15 @@ const MediaPlayerWidget = () => {
                 css={
                     'min-width: 32px; min-height: 32px; border-radius: calc(var(--window-radius) / 2);'
                 }
-                file={bind(mc, 'activeCoverArt')}
+                pixelSize={32}
+                ref={(self) =>
+                    watchScaledImage(
+                        bind(mc, 'activeCoverArt'),
+                        64,
+                        (texture) => (texture ? self.set_from_paintable(texture) : self.clear()),
+                        'lockscreen'
+                    )
+                }
             />
             <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={2}>
                 <Gtk.Label

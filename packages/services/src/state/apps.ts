@@ -41,9 +41,10 @@ function getExecutableName(exec: string): string {
 
 // ── Helpers for getAppForClient ──
 
+/** Terms that never change for a window, so the resolved app can be cached (live `title` churns). */
 type ClientTerms = {
     cls: string | undefined;
-    title: string | undefined;
+    initialClass: string | undefined;
     initialTitle: string | undefined;
 };
 
@@ -56,7 +57,7 @@ function matchByGetter(
     for (const app of allApps) {
         const value = getValue(app);
         if (!value) continue;
-        if (value === terms.cls || value === terms.title || value === terms.initialTitle) {
+        if (value === terms.cls || value === terms.initialClass || value === terms.initialTitle) {
             return app;
         }
     }
@@ -73,15 +74,27 @@ function queryTerm(
     return results.length > 0 ? results[0]! : null;
 }
 
+/** class + initialClass + initialTitle → resolved app (null cached too). Cleared when the app list reloads. */
+const clientAppCache = new Map<string, Apps.Application | null>();
+
 export function getAppForClient(client: Hyprland.Client): Apps.Application | null {
     const terms: ClientTerms = {
-        cls: client.class?.toLowerCase(),
-        title: client.title?.toLowerCase(),
-        initialTitle: client.initialTitle?.toLowerCase(),
+        cls: client.class?.toLowerCase() || undefined,
+        initialClass: client.initialClass?.toLowerCase() || undefined,
+        initialTitle: client.initialTitle?.toLowerCase() || undefined,
     };
 
-    if (!terms.cls && !terms.title) return null;
+    if (!terms.cls && !terms.initialClass && !terms.initialTitle) return null;
 
+    const key = `${terms.cls ?? ''}\0${terms.initialClass ?? ''}\0${terms.initialTitle ?? ''}`;
+    const cached = clientAppCache.get(key);
+    if (cached !== undefined) return cached;
+    const resolved = resolveAppForTerms(terms);
+    clientAppCache.set(key, resolved);
+    return resolved;
+}
+
+function resolveAppForTerms(terms: ClientTerms): Apps.Application | null {
     const allApps = getAppList();
 
     // 1. Exact desktop entry match
@@ -95,7 +108,9 @@ export function getAppForClient(client: Hyprland.Client): Apps.Application | nul
     // 2. Exact AstalApps query
     const exactFromCls = queryTerm(terms.cls, exactQuery);
     if (exactFromCls) return exactFromCls;
-    const exactFromTitle = queryTerm(terms.title, exactQuery);
+    const exactFromInitial = queryTerm(terms.initialClass, exactQuery);
+    if (exactFromInitial) return exactFromInitial;
+    const exactFromTitle = queryTerm(terms.initialTitle, exactQuery);
     if (exactFromTitle) return exactFromTitle;
 
     // 3. Executable name match
@@ -109,7 +124,9 @@ export function getAppForClient(client: Hyprland.Client): Apps.Application | nul
     // 5. Fuzzy query fallback
     const fuzzyFromCls = queryTerm(terms.cls, fuzzyQuery);
     if (fuzzyFromCls) return fuzzyFromCls;
-    const fuzzyFromTitle = queryTerm(terms.title, fuzzyQuery);
+    const fuzzyFromInitial = queryTerm(terms.initialClass, fuzzyQuery);
+    if (fuzzyFromInitial) return fuzzyFromInitial;
+    const fuzzyFromTitle = queryTerm(terms.initialTitle, fuzzyQuery);
     if (fuzzyFromTitle) return fuzzyFromTitle;
 
     return null;
@@ -273,6 +290,7 @@ let reloadDebounceId: number | null = null;
  */
 export function reloadApps() {
     apps.reload();
+    clientAppCache.clear();
     logger.info('apps', 'AstalApps database reloaded');
 }
 
