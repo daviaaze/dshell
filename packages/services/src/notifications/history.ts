@@ -72,6 +72,8 @@ function saveHistory(history: HistoryEntry[]) {
     });
 }
 
+const MAX_ACTIVE = 50;
+
 @register
 export default class NotificationHistory extends Object {
     private static instance: NotificationHistory;
@@ -124,12 +126,24 @@ export default class NotificationHistory extends Object {
         onNotifdRecovered(() => this.#initNotifd());
     }
 
+    /** Active notifications are never auto-resolved; the history keeps them, so cap the live set. */
+    #pruneActive(notifd: {get_notifications(): {time: number; dismiss(): void}[]}) {
+        const active = notifd.get_notifications();
+        if (active.length <= MAX_ACTIVE) return;
+        const stale = [...active].sort((a, b) => b.time - a.time).slice(MAX_ACTIVE);
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            for (const n of stale) n.dismiss();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     #initNotifd() {
         const notifd = getNotifdSafe();
         if (!notifd || this.#notifdHandlerId !== 0) return;
         this.#notifdHandlerId = notifd.connect('notified', (_, id) => {
             const n = notifd.get_notification(id);
             if (!n) return;
+            this.#pruneActive(notifd);
             if (this.#ignoredApps.includes(n.appName.toLowerCase())) return;
             this.add({
                 id: n.id,
@@ -140,6 +154,7 @@ export default class NotificationHistory extends Object {
                 time: n.time,
             });
         });
+        this.#pruneActive(notifd);
     }
 
     add(entry: HistoryEntry) {
