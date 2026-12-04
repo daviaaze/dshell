@@ -11,7 +11,7 @@ import {SHELL_SURFACE_CLASS} from './common/surface';
 registerStyleSheet(`
 /* Window switcher: opaque item background, accent when selected */
 .switcher-item {
-  background-color: @window_bg_color;
+  background-color: var(--window-bg-color);
   border-radius: var(--window-radius);
 }
 .switcher-item-selected {
@@ -53,7 +53,7 @@ button.bar-vertical-content-button,
   min-width: 6px;
   min-height: 4px;
   border-radius: 2px;
-  background-color: alpha(@window_fg_color, 0.5);
+  background-color: alpha(var(--window-fg-color), 0.5);
 }
 .status-active {
   min-width: 16px;
@@ -62,12 +62,12 @@ button.bar-vertical-content-button,
 
 /* Tray icon that asks for attention. */
 .needs-attention {
-  color: @warning_color;
+  color: var(--warning-color);
 }
 
 /* Launcher row that Enter will start. */
 .app-button-primary {
-  background-color: alpha(@accent_bg_color, 0.2);
+  background-color: alpha(var(--accent-bg-color), 0.2);
 }
 
 /* Quick-settings tiles: an active toggle uses the accent color so on/off reads at a glance. */

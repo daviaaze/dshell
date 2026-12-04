@@ -31,6 +31,8 @@ export class ShadeShell extends Adw.Application {
         GLib.set_prgname(import.meta.name);
         GLib.set_application_name(gettext('Shade Shell'));
         ShellState.get_default().registerCommands(this);
+        // Before any icon lookup: each add_search_path after the theme loaded forces a reload.
+        this.initIcons();
         Screenshot.get_default().registerCommands(this);
         LayoutService.get_default().registerCommands(this);
         Touchpad.get_default().registerCommands(this);
@@ -64,8 +66,6 @@ export class ShadeShell extends Adw.Application {
     /** Mount all widgets. The composition root (boot) handles settings,
      *  services, action wiring, and per-widget mounting with error isolation. */
     private bootstrapUi() {
-        this.initIcons();
-
         try {
             this.#rootDisposers = boot(this);
         } catch (e) {

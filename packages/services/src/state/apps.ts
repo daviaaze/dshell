@@ -185,11 +185,15 @@ function desktopCandidates(root: string): DesktopCandidate[] {
     return found;
 }
 
-/** Make the icons shipped in a store path visible to the icon theme. */
+const registeredIconRoots = new Set<string>();
+
+/** Make the icons shipped in a store path visible to the icon theme (once per root: every add_search_path invalidates and reloads the theme). */
 function addStoreIcons(entry: string) {
     const root = storeRoot(entry);
+    if (!root || registeredIconRoots.has(root)) return;
     const display = Gdk.Display.get_default();
-    if (!root || !display) return;
+    if (!display) return;
+    registeredIconRoots.add(root);
     Gtk.IconTheme.get_for_display(display).add_search_path(`${root}/share/icons`);
 }
 
