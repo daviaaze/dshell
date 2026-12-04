@@ -11,11 +11,13 @@ import subprocess
 import threading
 import time
 
-from core import (OUTPUT, SAFE_ACTIONS, capture_scale, find_layer, hyprland_config, layer_assertions,
-                  layer_region, logical_size, owns_environment, read_png)
+from core import (OUTPUT, SAFE_ACTIONS, activate_parameters, capture_scale, find_layer, hyprland_config,
+                  layer_assertions, layer_region, logical_size, owns_environment, read_png)
+from wlpointer import VirtualPointer
 
 DOMAIN = "com.caioasmuniz.shade_shell"
 OBJECT = "/com/caioasmuniz/shade_shell"
+BAR_MOUNTED = "bar mounted in"
 
 
 def owned_processes(root):
@@ -68,7 +70,7 @@ class Session:
         self.size, self.scale, self.cancel = size, scale, cancel
         self.timeout, self.ready_timeout = timeout, ready_timeout
         self.wayland_debug = wayland_debug
-        self.process = self.timer = None
+        self.process = self.timer = self.pointer = None
         self.started = None
         self.bus_address = self.a11y_address = None
         self.cleanup_lock = threading.Lock()
@@ -80,7 +82,10 @@ class Session:
                         HYPRLAND_NO_CRASHREPORTER="1", HYPRLAND_NO_SD_NOTIFY="1", GSETTINGS_BACKEND="memory",
                         GTK_A11Y="atspi", TMPDIR=str(self.root),
                         XDG_CONFIG_HOME=str(self.root / "config"), XDG_STATE_HOME=str(self.root / "state"),
-                        XDG_CACHE_HOME=str(self.root / "cache"), XDG_DATA_HOME=str(self.root / "data"))
+                        XDG_CACHE_HOME=str(self.root / "cache"), XDG_DATA_HOME=str(self.root / "data"),
+                        # A fresh cache per session makes every first draw pay cold GL shader compilation
+                        # (~800 ms), which a real session never does. Share one persistent cache.
+                        MESA_SHADER_CACHE_DIR=os.environ.get("SHADE_HEADLESS_MESA_CACHE", str(Path.home() / ".cache" / "shade-ui-headless-mesa")))
 
     def check_deadline(self):
         if self.cancel.is_set():
@@ -183,10 +188,19 @@ bash scripts/dev.sh
         self.timer.daemon = True
         self.timer.start()
         self.wait(self.discover, "private Hyprland sockets and session bus", timeout=min(25, self.ready_timeout))
+        # Hold a virtual pointer for the whole session: wlrctl's per-command pointer vanishes
+        # before GTK can bind wl_pointer, so clicks never arrive. Needs only the Wayland socket.
+        self.pointer = self.wait(self.open_pointer, "persistent virtual pointer on private seat")
+        shell_log = self.output / "shell.log"
+        marker_deadline = time.monotonic() + self.ready_timeout / 2
         def bar_ready():
             status = self.runtime / "shell-status"
             if status.exists():
-                raise ChildProcessError(f"shade-shell exited {status.read_text()}; see {self.output / 'shell.log'}")
+                raise ChildProcessError(f"shade-shell exited {status.read_text()}; see {shell_log}")
+            # dev.sh builds for several seconds first. The mount marker is a cheap file read; polling
+            # hyprctl meanwhile only steals CPU from that build. The marker is optional (deadline).
+            if time.monotonic() < marker_deadline and BAR_MOUNTED not in shell_log.read_text(errors="replace"):
+                return None
             return find_layer(self.layers(), "shade-bar")
         self.wait(bar_ready, "shade-bar layer (real scripts/dev.sh)", timeout=self.ready_timeout)
         monitors = json.loads(self.command("hyprctl", "monitors", "-j"))
@@ -196,11 +210,12 @@ bash scripts/dev.sh
         self.capture_scale = capture_scale(self.monitor)
         if (self.monitor["width"], self.monitor["height"], self.monitor["scale"]) != (*self.size, self.scale):
             raise RuntimeError(f"compositor did not apply requested size/scale: {self.monitor}")
+        self.pointer.extent = logical_size(self.monitor)
         self.command("hyprctl", "cursorpos", "-j")
-        def keyboard_ready():
+        def input_ready():
             devices = self.command("hyprctl", "devices")
-            return devices if "wtype" in devices else None
-        self.keyboard_devices = self.wait(keyboard_ready, "persistent virtual keyboard on private seat", timeout=3)
+            return devices if "wtype" in devices and "Mouse at" in devices else None
+        self.keyboard_devices = self.wait(input_ready, "persistent virtual keyboard and pointer on private seat", timeout=3)
         (self.output / "devices.txt").write_text(self.keyboard_devices)
         self.a11y_error = None
         try:
@@ -217,11 +232,12 @@ bash scripts/dev.sh
                          if (layer := find_layer(self.layers(), namespace)) is not None else not present,
                          f"{namespace} {'mapped' if present else 'closed'}")
 
-    def action(self, name):
-        if name not in SAFE_ACTIONS:
+    def action(self, name, parameter=None, allowed=SAFE_ACTIONS):
+        """Activate a shell GAction; `parameter` is one optional string (e.g. an output directory)."""
+        if name not in allowed:
             raise ValueError(f"refusing non-panel action: {name}")
         return self.command("gdbus", "call", "--session", "--dest", DOMAIN, "--object-path", OBJECT,
-                            "--method", "org.gtk.Actions.Activate", name, "[]", "{}")
+                            "--method", "org.gtk.Actions.Activate", name, activate_parameters(parameter), "{}")
 
     def key(self, name):
         aliases = {"esc": "Escape", "ctrl": "ctrl", "alt": "alt", "shift": "shift", "super": "logo"}
@@ -240,16 +256,34 @@ bash scripts/dev.sh
     def type(self, text):
         return self.command("wtype", "-d", "30", "--", text)
 
-    def click(self, x, y):
+    def open_pointer(self):
+        try:
+            width, height = self.size[0] / self.scale, self.size[1] / self.scale
+            return VirtualPointer(self.runtime, self.env["WAYLAND_DISPLAY"], (width, height))
+        except (OSError, RuntimeError) as error:
+            raise RuntimeError(f"virtual pointer: {error}") from error
+
+    def check_target(self, x, y):
         width, height = logical_size(self.monitor)
         if not (0 <= x < width and 0 <= y < height):
             raise ValueError(f"click outside logical monitor: {(x, y)}")
-        position = json.loads(self.command("hyprctl", "cursorpos", "-j"))
-        self.command("wlrctl", "pointer", "move", str(x - position["x"]), str(y - position["y"]))
-        self.command("wlrctl", "pointer", "click")
+
+    def move(self, x, y):
+        """Place the held virtual pointer at logical monitor coordinates and verify the cursor."""
+        self.check_target(x, y)
+        self.check_deadline()
+        self.pointer.move(x, y)
         actual = json.loads(self.command("hyprctl", "cursorpos", "-j"))
         if abs(actual["x"] - x) > 2 or abs(actual["y"] - y) > 2:
             raise RuntimeError(f"virtual pointer missed target: expected {(x, y)}, got {actual}")
+
+    def click(self, x, y, button="left"):
+        self.move(x, y)
+        self.pointer.press(button)
+
+    def scroll(self, x, y, vertical=0.0, horizontal=0.0):
+        self.move(x, y)
+        self.pointer.scroll(vertical, horizontal)
 
     def bus_call(self, address, destination, path, method, *args):
         if not address:
@@ -304,11 +338,16 @@ bash scripts/dev.sh
             applications.append({"bus": destination, "nodes": nodes, "truncated": truncated})
         return {"applications": applications}
 
-    def capture(self, name):
+    def grab(self, name):
+        """Screenshot of the output at physical size, not decoded."""
         path = self.output / f"{name}.png"
         # Level 0 also disables PNG filters in grim, avoiding Python Paeth
         # reconstruction on every full-resolution frame in parallel workers.
         self.command("grim", "-l", "0", "-s", str(self.capture_scale), "-o", OUTPUT, str(path))
+        return path
+
+    def capture(self, name):
+        path = self.grab(name)
         return path, read_png(path)
 
     def capture_baseline(self, name):
@@ -366,6 +405,9 @@ bash scripts/dev.sh
         with self.cleanup_lock:
             if self.timer is not None:
                 self.timer.cancel()
+            if self.pointer is not None:
+                self.pointer.close()
+                self.pointer = None
             survivors = kill_owned(self.root)
             if self.process is not None:
                 try:

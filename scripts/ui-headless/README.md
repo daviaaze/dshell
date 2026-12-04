@@ -133,7 +133,8 @@ any compositor.
 
 `Session.key("Ctrl+a")`, `Session.type("query")` and `Session.click(x,y)` are
 also callable from Python. Click coordinates are logical monitor coordinates;
-the driver checks the resulting cursor position. Typing uses a 30 ms key delay:
+the driver checks the resulting cursor position (see *Mouse input*). Typing uses
+a 30 ms key delay:
 a zero-delay wtype burst lost characters while GTK processed search updates.
 No Enter key is sent by the query scene, so it cannot launch an application.
 
@@ -183,8 +184,99 @@ headless path. No speculative launcher CSS, alignment, sizing or margin
 changes were retained. The window's existing opaque-surface contract is intact.
 Captures do not establish that the real desktop is affected.
 
-The input driver keeps a virtual keyboard alive for the session (without
-holding any key), so the otherwise device-free Wayland seat has keyboard
-capability before GTK starts. Its device dump is in `devices.txt`. AT-SPI
+The input driver keeps a virtual keyboard (`wtype`) and a virtual pointer
+(`wlpointer.py`) alive for the session, so the otherwise device-free Wayland
+seat has keyboard and pointer capability for GTK. Its device dump is in
+`devices.txt`. AT-SPI
 snapshots expose a `truncated` flag if traversal reaches 2,000 nodes; an exact
 text assertion still needs the requested text in the exported tree.
+
+## Mouse input
+
+Clicks reach shell windows. `wlrctl pointer` creates a virtual pointer per
+command and destroys it on exit, so the seat never kept pointer capability long
+enough for GTK to bind `wl_pointer`. `wlpointer.py` is a stdlib-only Wayland
+client (raw socket protocol, no ydotool/pywayland) that binds
+`zwlr_virtual_pointer_manager_v1`, holds one pointer for the whole session and
+drives it with absolute motion. `Session.click(x, y, button="left")`,
+`Session.move(x, y)` and `Session.scroll(x, y, vertical, horizontal)` take logical
+monitor coordinates; the cursor is read back with `hyprctl cursorpos` before a
+press, and a miss raises instead of clicking elsewhere. Proven in the real shell:
+a Quick Settings "Telas" tile opens its subpage, and a Settings sidebar row
+switches the page.
+
+## Driver library and CLI (`drive.py`)
+
+Replace throwaway drivers with one reusable module. Run inside `nix develop
+--impure` (the CLI re-enters it by itself):
+
+```python
+from drive import Shell
+with Shell(env={"GTK_DEBUG": "geometry"}, debug=False) as shell:   # SHADE_PROFILE=1 always
+    shell.action("toggle-settings")
+    shell.sleep(3)
+    print(shell.stalls())                 # stalls (ms) since the previous log call
+    shell.click(168, 555)                 # logical pixels
+    shell.wait_log(r"some marker", timeout=10)
+    print(shell.metrics())                # perf_baseline.parse_log of the new slice
+    shell.capture("after-click")          # <out>/after-click.png, physical pixels
+```
+
+`Shell(out, size, scale, env, debug, ready=True)` boots the real `scripts/dev.sh`
+shell, waits for the boot-complete marker (`notification-center mounted in`, the
+one `perf_baseline.py` waits for) and discards boot output, so the first
+`stalls()` covers only what you do. `debug=True` adds perf_baseline's
+`GTK_DEBUG/GDK_DEBUG/GSK_DEBUG` set; an `env` value of `None` removes a
+variable. The process environment is restored on exit.
+
+- `action(name, parameter=None)`: panel toggles (`toggle-settings`,
+  `toggle-quicksettings`, `toggle-applauncher`, `toggle-notifications`,
+  `close-all`) and profiling `debug-*` actions (e.g. `debug-style-dump` with an
+  output directory string). Recording, screenshot and lockscreen are refused.
+- `key("Ctrl+a")`, `type(text)`, `click(x, y)`, `move`, `scroll`, `sleep(s)`.
+- `capture(name)`, `layers()`, `wait_layer(ns)`.
+- `log_window()`: log text since the previous `log_window/stalls/metrics` call
+  (whole lines only). `log_text()` is the whole log.
+- `wait_log(regex, timeout)`: waits on the not-yet-consumed log and does not
+  consume it, so a following `stalls()` still contains the marker. Prefer it to
+  fixed sleeps.
+- `stalls()` / `metrics()`: `[loop] stall Nms` values and
+  `perf_baseline.parse_log` metrics (the parser is imported, not copied).
+
+Scenario CLI, for simple runs:
+
+```sh
+nix develop --impure -c python3 scripts/ui-headless/drive.py --script steps.json --out /tmp/run1
+```
+
+```json
+{"size": [1920, 1080], "scale": 1, "env": {"GTK_DEBUG": "css"},
+ "steps": [{"action": "toggle-settings"}, {"sleep": 3}, {"log": "open"},
+           {"click": [168, 555]}, {"sleep": 1.5},
+           {"log": "after_click"}, {"capture": "notifications"}]}
+```
+
+Verbs (exactly one per step): `action` (+`parameter`), `key`, `type`, `click`
+(+`button`), `move`, `scroll` (+`vertical`, `horizontal`), `sleep`, `wait_log`
+(+`timeout`), `wait_layer`, `wait_closed`, `capture`, `log` (label: records the
+stalls and key `parse_log` metrics of the slice since the previous `log`), and
+`ready`. Scripts are validated before any compositor starts. Flags `--size`,
+`--scale`, `--env NAME=VALUE`, `--debug`, `--no-ready` override the script. The
+result is printed and written to `<out>/drive-report.json`.
+
+## Where run time goes
+
+Measured at 1920x1080: `nix develop` ~11 s (once per process; run several
+scenarios in one `Shell` or script), Hyprland + sockets 0.4 s, `scripts/dev.sh`
+~6.3 s before GJS starts (gnim schemas, auth-worker bundle, dev bundle), shell
+mount ~0.7 s, input/accessibility setup under 0.1 s. Session start therefore
+waits on the `bar mounted in` log marker instead of polling `hyprctl layers`
+while that build runs (the poll only competes for CPU); the marker is optional
+and falls back to layer polling at half the ready timeout. A previous ~45 s
+driver run was mostly this build plus fixed sleeps; replace sleeps with
+`wait_log` markers.
+
+Headless runs share a Mesa shader cache at `~/.cache/shade-ui-headless-mesa`
+by default. For a cold-cache experiment, set `SHADE_HEADLESS_MESA_CACHE` to
+a fresh directory. Use the same cache policy for both sides of a comparison.
+The performance baseline saves each run's `shell.log` under `run-N/`.

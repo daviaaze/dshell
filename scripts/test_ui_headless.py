@@ -5,6 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import re
 import threading
 from unittest.mock import patch
 import zlib
@@ -193,6 +194,251 @@ class DriverTests(unittest.TestCase):
         with self.assertRaises((SyntaxError, ValueError)):
             parse_variant("__import__('os').system('false')")
 
+
+class FakeCompositor:
+    """Minimal Wayland server: answers get_registry/sync, records every other request."""
+
+    def __init__(self, directory, interfaces):
+        import socket
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(str(Path(directory) / "wayland-test"))
+        self.server.listen(1)
+        self.interfaces, self.requests = interfaces, []
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        import wlpointer
+        connection, _ = self.server.accept()
+        buffer = b""
+        while True:
+            data = connection.recv(4096)
+            if not data:
+                connection.close()
+                return
+            messages, buffer = wlpointer.parse_messages(buffer + data)
+            for object_id, opcode, payload in messages:
+                self.requests.append((object_id, opcode, payload))
+                if object_id == 1 and opcode == 1:
+                    (registry,) = struct.unpack("=I", payload)
+                    for name, interface in self.interfaces:
+                        body = struct.pack("=I", name) + wlpointer.encode_string(interface) + struct.pack("=I", 1)
+                        connection.sendall(wlpointer.message(registry, 0, body))
+                elif object_id == 1 and opcode == 0:
+                    (callback,) = struct.unpack("=I", payload)
+                    connection.sendall(wlpointer.message(callback, 0, struct.pack("=I", 0)))
+
+    def close(self):
+        self.thread.join(2)
+        self.server.close()
+
+
+class WaylandPointerTests(unittest.TestCase):
+    def test_wire_format_round_trips_and_buffers_partial_messages(self):
+        import wlpointer
+        first = wlpointer.button(7, 1000, wlpointer.BTN_LEFT, True)
+        second = wlpointer.frame(7)
+        self.assertEqual(first, struct.pack("=IIIII", 7, (20 << 16) | 2, 1000, 0x110, 1))
+        messages, rest = wlpointer.parse_messages(first + second[:5])
+        self.assertEqual(messages, [(7, 2, struct.pack("=III", 1000, 0x110, 1))])
+        self.assertEqual(rest, second[:5])
+        messages, rest = wlpointer.parse_messages(rest + second[5:])
+        self.assertEqual((messages, rest), ([(7, 4, b"")], b""))
+        with self.assertRaises(ValueError):
+            wlpointer.parse_messages(struct.pack("=II", 7, (4 << 16) | 1))
+
+    def test_strings_are_nul_terminated_and_padded_to_four_bytes(self):
+        import wlpointer
+        self.assertEqual(wlpointer.encode_string("wl_seat"), struct.pack("=I", 8) + b"wl_seat\0")
+        encoded = wlpointer.encode_string("wl_output")
+        self.assertEqual(len(encoded), 4 + 12)
+        self.assertEqual(wlpointer.decode_string(encoded + b"tail", 0), ("wl_output", 16))
+
+    def test_fractional_logical_size_keeps_subpixel_precision(self):
+        import wlpointer
+        # 1280x720 at 1.5 is 853.33 logical px wide: x=853 must stay inside the extent.
+        x, y, width, height = wlpointer.absolute_position(853, 479, 1280 / 1.5, 720 / 1.5)
+        self.assertLess(x, width)
+        self.assertLess(y, height)
+        self.assertAlmostEqual(x / width * (1280 / 1.5), 853, delta=.01)
+
+    def test_held_pointer_binds_globals_and_orders_motion_press_release(self):
+        import wlpointer
+        with tempfile.TemporaryDirectory() as directory:
+            compositor = FakeCompositor(directory, ((10, "wl_seat"), (11, "zwlr_virtual_pointer_manager_v1")))
+            pointer = wlpointer.VirtualPointer(directory, "wayland-test", (100, 50))
+            pointer.click(10, 20, hold=0)
+            pointer.close()
+            compositor.close()
+        requests = compositor.requests
+        binds = [(struct.unpack_from("=I", payload)[0], wlpointer.decode_string(payload, 4)[0])
+                 for object_id, opcode, payload in requests if opcode == 0 and object_id != 1 and len(payload) > 8]
+        self.assertEqual(binds, [(10, "wl_seat"), (11, "zwlr_virtual_pointer_manager_v1")])
+        create = next(payload for object_id, opcode, payload in requests if opcode == 0 and len(payload) == 8 and object_id > 3)
+        self.assertEqual(struct.unpack("=II", create)[1], pointer.pointer_id)
+        on_pointer = [(opcode, payload) for object_id, opcode, payload in requests if object_id == pointer.pointer_id]
+        self.assertEqual([opcode for opcode, _ in on_pointer],
+                         [wlpointer.POINTER_MOTION_ABSOLUTE, wlpointer.POINTER_FRAME,
+                          wlpointer.POINTER_BUTTON, wlpointer.POINTER_FRAME,
+                          wlpointer.POINTER_BUTTON, wlpointer.POINTER_FRAME])
+        presses = [struct.unpack_from("=III", payload)[1:] for opcode, payload in on_pointer if opcode == wlpointer.POINTER_BUTTON]
+        self.assertEqual(presses, [(wlpointer.BTN_LEFT, 1), (wlpointer.BTN_LEFT, 0)])
+
+    def test_compositor_without_virtual_pointer_support_is_reported(self):
+        import wlpointer
+        with tempfile.TemporaryDirectory() as directory:
+            compositor = FakeCompositor(directory, ((10, "wl_seat"),))
+            with self.assertRaisesRegex(RuntimeError, "zwlr_virtual_pointer_manager_v1"):
+                wlpointer.VirtualPointer(directory, "wayland-test", (100, 50))
+            compositor.close()
+
+
+class SessionInputTests(unittest.TestCase):
+    def session(self):
+        import time
+        session = Session(Path("/tmp/shu-test/0"), Path("/tmp/output"), (1920, 1080), 1.5, threading.Event())
+        session.monitor = {"width": 1920, "height": 1080, "scale": 1.5}
+        session.started = time.monotonic()
+        session.pointer = unittest.mock.MagicMock()
+        return session
+
+    def test_click_places_the_held_pointer_then_verifies_cursor_before_pressing(self):
+        session = self.session()
+        with patch.object(session, "command", return_value='{"x": 100, "y": 200}'):
+            session.click(100, 200)
+        self.assertEqual([call[0] for call in session.pointer.method_calls], ["move", "press"])
+        session.pointer.press.assert_called_once_with("left")
+
+    def test_click_that_misses_its_target_does_not_press(self):
+        session = self.session()
+        with patch.object(session, "command", return_value='{"x": 5, "y": 5}'):
+            with self.assertRaisesRegex(RuntimeError, "missed target"):
+                session.click(100, 200)
+        session.pointer.press.assert_not_called()
+
+    def test_click_is_bounded_by_the_logical_monitor(self):
+        session = self.session()
+        for point in ((1280, 10), (-1, 10), (10, 720)):
+            with self.subTest(point=point), self.assertRaises(ValueError):
+                session.click(*point)
+        session.pointer.move.assert_not_called()
+
+    def test_action_parameter_is_quoted_as_a_gvariant_string(self):
+        self.assertEqual(ui.activate_parameters(), "[]")
+        self.assertEqual(ui.activate_parameters("/tmp/x"), "[<'/tmp/x'>]")
+        self.assertEqual(ui.activate_parameters("a'b\\c\nd"), "[<'a\\'b\\\\c\\nd'>]")
+
+    def test_driver_actions_exclude_recording_and_lock(self):
+        for name in ("toggle-settings", "close-all", "toggle-quicksettings", "debug-style-dump"):
+            self.assertIn(name, ui.DRIVE_ACTIONS)
+        for name in ("record", "screenshot", "lockscreen", "debug-", "debug_x", "debug-x;rm", "Debug-x"):
+            self.assertNotIn(name, ui.DRIVE_ACTIONS)
+        session = Session(Path("/tmp/shu-test/0"), Path("/tmp/output"), (1280, 720), 1, threading.Event())
+        with self.assertRaisesRegex(ValueError, "refusing"):
+            session.action("toggle-settings")  # scenes keep the strict default allow-list
+        with patch.object(session, "command") as command:
+            session.action("debug-style-dump", "/tmp/out", allowed=ui.DRIVE_ACTIONS)
+        self.assertEqual(command.call_args.args[-2:], ("[<'/tmp/out'>]", "{}"))
+
+
+class DriveTests(unittest.TestCase):
+    def setUp(self):
+        import drive
+        self.drive = drive
+
+    def test_log_cursor_never_splits_a_line_or_a_multibyte_character(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shell.log"
+            cursor = self.drive.LogCursor(path)
+            self.assertEqual(cursor.consume(), "")  # not created yet
+            head = "[Shade] [INFO] [loop] 00:00:01 - stall 30ms\n"
+            path.write_bytes((head + "[Shade] [INFO] [loop] 00:00:02 - sta").encode())
+            self.assertEqual(cursor.peek(), head)
+            self.assertEqual(cursor.consume(), head)
+            self.assertEqual(cursor.consume(), "")
+            with path.open("ab") as handle:
+                handle.write("ll 40ms\nr\u00e9".encode()[:-1])  # cut inside the two-byte e-acute
+            self.assertEqual(cursor.consume(), "[Shade] [INFO] [loop] 00:00:02 - stall 40ms\n")
+            with path.open("ab") as handle:
+                handle.write("\u00e9\n".encode()[1:])
+            self.assertEqual(cursor.consume(), "r\u00e9\n")
+            self.assertEqual(self.drive.stall_list(cursor.whole()), [30, 40])
+
+    def test_stalls_come_from_perf_baseline_pattern(self):
+        text = "[Shade] [INFO] [loop] 00:00:01.000 - stall 28ms\nnoise stall 99ms\n[Shade] [INFO] [loop] 00:00:02.000 - stall 120ms\n"
+        self.assertEqual(self.drive.stall_list(text), [28, 120])
+
+    def test_environment_defaults_profile_and_allows_removal(self):
+        self.assertEqual(self.drive.merged_env(), {"SHADE_PROFILE": "1"})
+        merged = self.drive.merged_env({"GTK_DEBUG": "css", "SHADE_PROFILE": None}, debug=True)
+        self.assertEqual(merged["GTK_DEBUG"], "css")
+        self.assertIsNone(merged["SHADE_PROFILE"])
+        self.assertIn("GDK_DEBUG", merged)
+
+    def test_shell_restores_the_process_environment_when_boot_fails(self):
+        import os
+        before = os.environ.get("DRIVE_TEST_VAR"), os.environ.get("SHADE_PROFILE")
+        with tempfile.TemporaryDirectory() as directory:
+            shell = self.drive.Shell(out=directory, env={"DRIVE_TEST_VAR": "x"}, ready=False)
+            with patch.object(self.drive, "Session") as session_class:
+                session_class.return_value.start.side_effect = RuntimeError("boom")
+                session_class.return_value.cleanup.return_value = []
+                with self.assertRaises(RuntimeError), shell:
+                    pass
+                session_class.return_value.cleanup.assert_called_once()
+        self.assertEqual((os.environ.get("DRIVE_TEST_VAR"), os.environ.get("SHADE_PROFILE")), before)
+
+    def test_scripts_are_validated_before_any_compositor_starts(self):
+        bad = [
+            {"steps": []},
+            {"steps": [{"action": "record"}]},
+            {"steps": [{"action": "toggle-settings", "key": "a"}]},
+            {"steps": [{"click": [1]}]},
+            {"steps": [{"click": [True, 2]}]},
+            {"steps": [{"capture": "../escape"}]},
+            {"steps": [{"wait_log": "("}]},
+            {"steps": [{"sleep": 1000}]},
+            {"steps": [{"key": "a", "timeout": -1}]},
+            {"steps": [{"key": "a"}], "extra": 1},
+        ]
+        for script in bad:
+            with self.subTest(script=script), self.assertRaises((ValueError, re.error)):
+                self.drive.load_script(script)
+        good = {"steps": [{"action": "debug-style-dump", "parameter": "/tmp/x"}, {"click": [10, 20.5]},
+                          {"wait_log": "mounted in", "timeout": 5}, {"log": "a"}], "env": {"X": "1", "Y": None}}
+        self.assertIs(self.drive.load_script(good), good)
+
+    def test_log_steps_report_only_what_happened_since_the_previous_log_step(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shell.log"
+            path.write_text("[Shade] [INFO] [loop] 00:00:01 - stall 50ms\n")
+            shell = self.drive.Shell(out=directory, ready=False)
+            shell.log = self.drive.LogCursor(path)
+            shell.window_started = 0.0
+            calls = []
+
+            def toggle(name, parameter=None):
+                calls.append(name)
+                with path.open("a") as handle:
+                    handle.write("[Shade] [INFO] [loop] 00:00:02 - stall 70ms\n")
+            shell.action = toggle
+            results = self.drive.run_steps(shell, [{"log": "boot"}, {"action": "toggle-settings"}, {"log": "settings"}, {"log": "idle"}])
+        self.assertEqual(calls, ["toggle-settings"])
+        self.assertEqual([entry["stalls"] for entry in results if entry["op"] == "log"], [[50], [70], []])
+        self.assertEqual(results[2]["metrics"]["stall_worst_ms"], 70)
+
+    def test_wait_log_sees_unconsumed_output_without_consuming_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shell.log"
+            path.write_text("a\nsettings mounted in 5ms\npartial mounted")
+            shell = self.drive.Shell(out=directory, ready=False)
+            shell.log = self.drive.LogCursor(path)
+            shell.window_started = 0.0
+            shell.session = unittest.mock.Mock()
+            shell.session.wait.side_effect = lambda predicate, description, timeout: predicate()
+            self.assertEqual(shell.wait_log(r"settings mounted in").group(0), "settings mounted in")
+            self.assertIsNone(shell.wait_log(r"partial mounted"))  # an unfinished line is not a match yet
+            self.assertIn("settings mounted in", shell.log_window())
 
 
 if __name__ == "__main__":

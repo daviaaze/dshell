@@ -5,6 +5,7 @@ import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger, {guard} from '@shade/core/logger';
+import {dumpWindows} from '@shade/core/styleDump';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {setApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
@@ -37,6 +38,17 @@ export class ShadeShell extends Adw.Application {
         Screenshot.get_default().registerCommands(this);
         LayoutService.get_default().registerCommands(this);
         Touchpad.get_default().registerCommands(this);
+        if (GLib.getenv('SHADE_PROFILE')) {
+            const dump = Gio.SimpleAction.new('debug-style-dump', GLib.VariantType.new('s'));
+            dump.connect('activate', (_, param) => {
+                const dir = param?.get_string()[0];
+                if (dir)
+                    void dumpWindows(this, dir).catch((e) =>
+                        logger.error('app', 'style dump failed', e)
+                    );
+            });
+            this.add_action(dump);
+        }
         // Connected before boot() can run, so a boot that throws halfway
         // still gets its services disposed on shutdown.
         GObject.signal_connect(this, 'shutdown', () => this.#teardown());
