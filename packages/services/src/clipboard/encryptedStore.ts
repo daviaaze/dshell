@@ -56,7 +56,7 @@ export class EncryptedStore extends Object {
     #shutdownPromise: Promise<void> | null = null;
     #closing = false;
 
-    /** Emitted after persistence, or an in-memory-only mutation. */
+    /** Emitted after in-memory history changes, independently of persistence. */
     @signal
     entriesChanged() {}
 
@@ -131,6 +131,7 @@ export class EncryptedStore extends Object {
         this.#ready = true;
         logger.info('clipboard', `store initialized (${this.#entries.length} entries)`);
         if (hadPending) this.#save();
+        else this.entriesChanged();
     }
 
     get ready(): boolean {
@@ -268,12 +269,11 @@ export class EncryptedStore extends Object {
         this.#revision++;
         if (!this.#encryptionKey || !this.#keyPersistent || !this.#canPersist) {
             this.#dirty = false;
-            this.entriesChanged();
-            return;
+        } else {
+            this.#dirty = true;
+            if (!this.#closing && !this.#savePending) this.#scheduleSave();
         }
-        this.#dirty = true;
-        if (this.#closing || this.#savePending) return;
-        this.#scheduleSave();
+        this.entriesChanged();
     }
 
     #scheduleSave(): void {
@@ -283,6 +283,13 @@ export class EncryptedStore extends Object {
                 logger.error('clipboard', 'failed to save encrypted history:', error)
             );
         });
+    }
+
+    #applySnapshotPruning(entries: ClipboardEntry[], revision: number): void {
+        if (revision !== this.#revision || entries.length === this.#entries.length) return;
+        const retained = new Set(entries.map((entry) => entry.id));
+        this.#entries = this.#entries.filter((entry) => retained.has(entry.id));
+        this.entriesChanged();
     }
 
     async #snapshotForFlush(revision: number): Promise<Uint8Array> {
@@ -319,10 +326,7 @@ export class EncryptedStore extends Object {
         if (entries.length > MAX_HISTORY || total > MAX_TOTAL_BYTES) {
             throw new Error('pinned clipboard entries exceed the storage limit');
         }
-        if (revision === this.#revision) {
-            const retained = new Set(entries.map((entry) => entry.id));
-            this.#entries = this.#entries.filter((entry) => retained.has(entry.id));
-        }
+        this.#applySnapshotPruning(entries, revision);
         const output = new Uint8Array(total);
         output.set(prefix);
         let offset = prefix.length;
@@ -356,7 +360,6 @@ export class EncryptedStore extends Object {
                 plaintext.fill(0);
             }
             succeeded = true;
-            this.entriesChanged();
         })()
             .catch((error) => {
                 this.#dirty = true;
