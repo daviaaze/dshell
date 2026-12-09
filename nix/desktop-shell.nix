@@ -207,6 +207,13 @@ pkgs.stdenv.mkDerivation {
     makeWrapper "${clipboardPython}/bin/python3" "$out/bin/shade-clipboard-crypto" \
       --add-flags "$out/libexec/shade-clipboard-crypto.py"
 
+    install -Dm644 packages/services/src/bitwarden/worker.py \
+      "$out/libexec/shade-bitwarden-worker.py"
+    makeWrapper "${pkgs.python3}/bin/python3" "$out/bin/shade-bitwarden-worker" \
+      --add-flags -I \
+      --add-flags "$out/libexec/shade-bitwarden-worker.py" \
+      --prefix PATH : "${pkgs.bitwarden-cli}/bin"
+
     install -Dm644 schema-out/*.gschema.xml \
       -t $out/share/glib-2.0/schemas/
     glib-compile-schemas $out/share/glib-2.0/schemas

@@ -60,4 +60,5 @@ export SHADE_AUTH_WORKER_DEV_PATH="$AUTH_WORKER_DIR/shade-shell-auth-worker"
   -d "import.meta.datadir=\"$DATADIR\"" \
   -d "import.meta.bindir=\"$BINDIR\"" \
   -d "import.meta.clipboardCryptoPath=\"$PWD/packages/services/src/clipboard/cryptoWorker.py\"" \
+  -d "import.meta.bitwardenWorkerPath=\"$PWD/packages/services/src/bitwarden/worker.py\"" \
   -d 'import.meta.development=true'

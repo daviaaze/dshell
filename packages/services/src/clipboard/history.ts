@@ -6,20 +6,21 @@
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
-import {Timeout} from '@shade/core/timeout';
 import logger from '@shade/core/logger';
+import {Timeout} from '@shade/core/timeout';
+import {startClipboardWatcher, stopClipboardWatcher} from './clipboardWatcher';
+import './sensitive';
 import {
     type ClipboardEntry,
     EncryptedStore,
     getAllEntries,
     searchEntries,
+    shutdownStore,
     addEntry as storeAddEntry,
     clearHistory as storeClearHistory,
     deleteEntry as storeDeleteEntry,
-    shutdownStore,
     togglePin as storeTogglePin,
 } from './encryptedStore';
-import {startClipboardWatcher, stopClipboardWatcher} from './clipboardWatcher';
 
 export type {ClipboardEntry};
 
@@ -113,10 +114,7 @@ export function searchHistory(query: string): ClipboardEntry[] {
 
 export async function copyEntryToClipboard(entry: ClipboardEntry): Promise<void> {
     const display = Gdk.Display.get_default();
-    if (!display) {
-        logger.warn('clipboard', 'no display available');
-        return;
-    }
+    if (!display) throw new Error('no display available for clipboard copy');
     const raw =
         entry.type === 'text' ? encoder.encode(entry.content) : GLib.base64_decode(entry.content);
     echoHash = contentHash(raw);
@@ -125,17 +123,17 @@ export async function copyEntryToClipboard(entry: ClipboardEntry): Promise<void>
     });
     try {
         const clipboard = display.get_clipboard();
-        if (entry.type === 'text') {
-            clipboard.set(entry.content);
-        } else {
-            const provider = Gdk.ContentProvider.new_for_bytes(entry.mimeType, new GLib.Bytes(raw));
-            if (!clipboard.set_content(provider))
-                throw new Error('clipboard rejected the image content provider');
-        }
+        const provider =
+            entry.type === 'text'
+                ? Gdk.ContentProvider.new_for_value(entry.content)
+                : Gdk.ContentProvider.new_for_bytes(entry.mimeType, new GLib.Bytes(raw));
+        if (!clipboard.set_content(provider))
+            throw new Error('clipboard rejected the content provider');
     } catch (error) {
         echoHash = null;
         echoTimer.cancel();
         logger.error('clipboard', 'failed to copy entry to clipboard:', error);
+        throw error;
     }
 }
 
@@ -153,6 +151,8 @@ export function clearHistory(): void {
 
 defineService({
     name: 'ClipboardHistory',
+    // Capture must stop before sensitive offers are revoked during shutdown.
+    dependsOn: ['SensitiveClipboard'],
     service: {
         init: () => initClipboardHistory(),
         dispose: () => {

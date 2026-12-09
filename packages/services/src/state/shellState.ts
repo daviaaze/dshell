@@ -18,7 +18,7 @@ export default class ShellState extends GObject {
     }
 
     #launcherOpen = false;
-    #launcherQuery = '';
+    #clipboardOpen = false;
     #qsOpen = false;
     #notificationsOpen = false;
     #screenlocked = false;
@@ -30,13 +30,15 @@ export default class ShellState extends GObject {
     }
 
     @property
-    get launcherQuery() {
-        return this.#launcherQuery;
+    get clipboardOpen() {
+        return this.#clipboardOpen;
     }
 
-    set launcherQuery(v: string) {
-        this.#launcherQuery = v;
-        this.notify('launcher-query');
+    set clipboardOpen(v: boolean) {
+        const next = v && !this.#screenlocked;
+        if (next === this.#clipboardOpen) return;
+        this.#clipboardOpen = next;
+        this.notify('clipboard-open');
     }
 
     set launcherOpen(v: boolean) {
@@ -84,31 +86,29 @@ export default class ShellState extends GObject {
     }
 
     toggleLauncher() {
-        this.launcherQuery = '';
         if (this.#launcherOpen) this.closeLauncher();
         else this.#showLauncher();
     }
 
     /** Open the launcher exclusively: no other panel stays up beside it. */
     #showLauncher() {
+        this.clipboardOpen = false;
         this.closeQuickSettings();
         this.closeNotifications();
         this.launcherOpen = true;
     }
 
     openClipboard() {
-        this.launcherQuery = '>';
-        this.#showLauncher();
+        if (this.#screenlocked) return;
+        this.closeLauncher();
+        this.closeQuickSettings();
+        this.closeNotifications();
+        this.clipboardOpen = true;
     }
 
     toggleClipboard() {
-        if (this.#launcherOpen && this.#launcherQuery === '>') {
-            this.launcherQuery = '';
-            this.launcherOpen = false;
-        } else {
-            this.launcherQuery = '>';
-            this.#showLauncher();
-        }
+        if (this.clipboardOpen) this.clipboardOpen = false;
+        else this.openClipboard();
     }
 
     /** Lock the session (show lockscreen). */
@@ -129,12 +129,8 @@ export default class ShellState extends GObject {
         this.screenlocked = false;
     }
 
-    /** Close the launcher and clear the search query. */
     closeLauncher() {
-        this.#launcherQuery = '';
-        this.#launcherOpen = false;
-        this.notify('launcher-query');
-        this.notify('launcher-open');
+        if (this.launcherOpen) this.launcherOpen = false;
     }
 
     /** Close the quick settings panel. */
@@ -148,6 +144,7 @@ export default class ShellState extends GObject {
             return;
         }
         this.closeLauncher();
+        this.clipboardOpen = false;
         this.closeNotifications();
         this.qsOpen = true;
     }
@@ -155,6 +152,7 @@ export default class ShellState extends GObject {
     openNotifications() {
         if (this.#screenlocked) return;
         this.closeLauncher();
+        this.clipboardOpen = false;
         this.closeQuickSettings();
         this.notificationsOpen = true;
     }
@@ -188,6 +186,7 @@ export default class ShellState extends GObject {
     /** Close every transient panel idempotently, including the screenshot overlay. */
     closePanels() {
         this.closeLauncher();
+        this.clipboardOpen = false;
         this.closeQuickSettings();
         this.closeNotifications();
         this.hideWindowSwitcher();

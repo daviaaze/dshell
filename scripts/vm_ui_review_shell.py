@@ -300,9 +300,9 @@ def run_review(t, theme: str, viewport: str) -> list[dict]:
                       "wl-paste --no-newline --type " + shlex.quote(original_type) + " > " + saved_clipboard)
         try:
             t.activate_shell_action("open-clipboard")
-            layer("shade-launcher")
+            layer("shade-clipboard")
             capture("clipboard-initial")
-            text("> ShadeNoSuchClipboard938471")
+            text("ShadeNoSuchClipboard938471")
             named("Nenhum resultado no histórico da área de transferência", role="label")
             capture("clipboard-search-empty")
             t.activate_shell_action("close-all")
@@ -311,8 +311,8 @@ def run_review(t, theme: str, viewport: str) -> list[dict]:
                       "systemd-run --user --collect --unit=shade-ui-review-clipboard-text sh -c "
                       + shlex.quote("printf %s " + shlex.quote(marker) + " | wl-copy --foreground"))
             t.activate_shell_action("open-clipboard")
-            layer("shade-launcher")
-            text("> " + marker)
+            layer("shade-clipboard")
+            text(marker)
             named(marker, role="label")
             capture("clipboard-text")
             t.activate_shell_action("close-all")
@@ -321,8 +321,7 @@ def run_review(t, theme: str, viewport: str) -> list[dict]:
                       "systemd-run --user --collect --unit=shade-ui-review-clipboard-image sh -c "
                       + shlex.quote("exec wl-copy --foreground --type image/png < /tmp/shade-ui-review-clipboard.png"))
             t.activate_shell_action("open-clipboard")
-            layer("shade-launcher")
-            text(">")
+            layer("shade-clipboard")
             capture("clipboard-image-actions", {"fixture": "Real guest screenshot copied through wl-copy; inspect image row and native actions"})
         finally:
             if original_type:

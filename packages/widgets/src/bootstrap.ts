@@ -60,6 +60,7 @@ import './bar/widget';
 import './dock/widget';
 import './osd/widget';
 import './applauncher/widget';
+import './clipboard/widget';
 import './quicksettings/widget';
 import './lockscreen/widget';
 import './windowswitcher/widget';
