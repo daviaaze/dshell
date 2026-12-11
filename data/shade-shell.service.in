@@ -9,6 +9,8 @@ ExecStart=@wrapper_bin@/shade-shell
 Restart=on-failure
 RestartSec=3
 Type=exec
+WatchdogSec=30
+NotifyAccess=main
 
 [Install]
 WantedBy=graphical-session.target
