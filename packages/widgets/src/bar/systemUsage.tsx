@@ -1,27 +1,27 @@
 import AstalBattery from 'gi://AstalBattery';
-import {SURFACE_SPACING, getPopoverMaxHeight} from '../common/surface';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
+import RemoteSystemUsage from '@shade/services/monitoring/remoteSystemUsage';
 import SystemUsage, {
-    HISTORY_LENGTH,
     type CpuCoreUsage,
+    HISTORY_LENGTH,
     type StorageUsage,
     type UsageOptions,
 } from '@shade/services/monitoring/systemUsage';
-import RemoteSystemUsage from '@shade/services/monitoring/remoteSystemUsage';
 import BatteryHistory, {
     BATTERY_HISTORY_SLOTS,
     BATTERY_HISTORY_SPAN_S,
 } from '@shade/services/power/batteryHistory';
 import {barSettings} from '@shade/services/settings/bar.gschema';
 import type {Accessor} from 'gnim';
-import {bind, computed, onCleanup, effect, untrack} from 'gnim';
-import {usePopoverCleanup} from '../common/popoverCleanup';
+import {bind, computed, effect, onCleanup, untrack} from 'gnim';
 import {setAccessibleName} from '../common/iconButton';
+import {useLazyPopoverContent} from '../common/lazyPopover';
+import {usePopoverCleanup} from '../common/popoverCleanup';
+import {getPopoverMaxHeight, SURFACE_SPACING} from '../common/surface';
 import {UsageGraph} from '../common/usageGraph';
-import {createLazyBuilder} from '../common/lazyBuilder';
 import {openSettings} from '../settings/settingsOpen';
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -891,21 +891,6 @@ export default ({
         const source = isRemote() ? remote.hostname() || 'Homelab' : 'Local';
         return `${source} · CPU ${ratesReady() ? percent(usage.cpu()) : '—'} · RAM ${percent(usage.memory())}`;
     });
-    const lazy = createLazyBuilder<'popover'>([
-        [
-            'popover',
-            () =>
-                popover?.set_child(
-                    (
-                        <SystemUsagePopover
-                            onOpenMonitor={openMonitor}
-                            usage={usage}
-                            isRemote={isRemote}
-                        />
-                    ) as unknown as Gtk.Widget
-                ),
-        ],
-    ]);
     return (
         <Gtk.MenuButton
             visible={visible}
@@ -923,8 +908,14 @@ export default ({
                 slot="popover"
                 ref={(self) => {
                     popover = self;
+                    useLazyPopoverContent(self, () => (
+                        <SystemUsagePopover
+                            onOpenMonitor={openMonitor}
+                            usage={usage}
+                            isRemote={isRemote}
+                        />
+                    ));
                     self.connect('show', () => {
-                        lazy.build('popover');
                         popoverShown = true;
                         syncSubscriptions();
                     });
