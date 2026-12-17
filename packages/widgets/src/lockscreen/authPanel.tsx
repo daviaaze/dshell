@@ -123,7 +123,10 @@ export const LockscreenAuthPanel = ({
                     wrap
                     xalign={0}
                 />
-                <Gtk.Box spacing={8} visible={available}>
+                <Gtk.Box
+                    spacing={8}
+                    visible={computed(() => available() || fpStateBinding() === 'error')}
+                >
                     <Gtk.Image iconName={IconNames.authFingerprint} />
                     <Gtk.Label
                         hexpand

@@ -306,6 +306,30 @@ describe('FingerprintAuth operation lifecycle', () => {
         await Promise.all([finalStop, finalRelease]);
     });
 
+    it.async('rediscovers the device on retry after a start failure', async () => {
+        const {fingerprint, manager, device} = makeFingerprint();
+        await initialize(fingerprint);
+        device.failNext('Claim', new Error('org.freedesktop.DBus.Error.Failed: boom'));
+        const failedClaim = device.waitForCall('Claim');
+        fingerprint.start();
+        await failedClaim;
+        await delay(10);
+
+        expect(fingerprint.state).toBe('error');
+        expect(fingerprint.errorMessage.includes('boom')).toBeFalsy();
+        expect(fingerprint.errorMessage.includes('Use sua senha')).toBeTruthy();
+
+        const nextClaim = device.waitForCall('Claim');
+        fingerprint.retry();
+        await nextClaim;
+        expect(manager.methods.filter((m) => m === 'GetDevices').length).toBe(2);
+
+        const finalStop = device.waitForCall('VerifyStop');
+        const finalRelease = device.waitForCall('Release');
+        fingerprint.stop();
+        await Promise.all([finalStop, finalRelease]);
+    });
+
     it.async('does not revive an instance disposed during proxy initialization', async () => {
         const manager = new FakeProxy('manager', DEVICE_PATH);
         const {promise, resolve} = Promise.withResolvers<Gio.DBusProxy>();

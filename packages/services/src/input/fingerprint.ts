@@ -65,6 +65,7 @@ export default class FingerprintAuth extends Object {
     #errorMessage = '';
     #deviceProxy: Gio.DBusProxy | null;
     #initialized = false;
+    #needsRediscovery = false;
     #consecutiveFailures = 0;
     #disposed = false;
     #initGeneration = 0;
@@ -304,7 +305,7 @@ export default class FingerprintAuth extends Object {
         if (status === 'verify-no-match') {
             this.#consecutiveFailures++;
             if (this.#consecutiveFailures >= MAX_RETRIES) {
-                this.#setError('Too many fingerprint attempts');
+                this.#setError('Muitas tentativas de impressão digital. Use sua senha.');
                 this.failed('too-many-retries');
                 void cleanup.catch((e) => this.#cleanupFailed(e));
                 return;
@@ -313,7 +314,8 @@ export default class FingerprintAuth extends Object {
             return;
         }
 
-        this.#setError(`Fingerprint error: ${status}`);
+        this.#needsRediscovery = true;
+        this.#setError('Falha no leitor de impressão digital. Use sua senha.');
         this.failed(status);
         void cleanup.catch((e) => this.#cleanupFailed(e));
     }
@@ -383,8 +385,9 @@ export default class FingerprintAuth extends Object {
 
     #cleanupFailed(error: unknown) {
         logger.warn('fingerprint', 'device cleanup failed:', error);
+        this.#needsRediscovery = true;
         if (this.#disposed || this.#state === 'error') return;
-        this.#setError('Fingerprint device cleanup failed');
+        this.#setError('Não foi possível liberar o leitor de impressão digital. Use sua senha.');
         this.failed('cleanup-failed');
     }
 
@@ -432,8 +435,9 @@ export default class FingerprintAuth extends Object {
             this.#verifyGeneration++;
             deviceNeedsReset = true;
             logger.warn('fingerprint', 'start failed:', e);
-            this.#setError(`Fingerprint device error: ${String(e)}`);
-            this.failed(String(e));
+            this.#needsRediscovery = true;
+            this.#setError('Leitor de impressão digital indisponível. Use sua senha.');
+            this.failed('device-error');
             void this.#queueTeardown(proxy).catch((cleanupError) =>
                 this.#cleanupFailed(cleanupError)
             );
@@ -445,6 +449,25 @@ export default class FingerprintAuth extends Object {
         // Keep the failure count so dismissing the error cannot reset retries.
         this.#errorMessage = '';
         this.notify('error-message');
+        if (!this.#needsRediscovery) {
+            this.#setState('idle');
+            this.start();
+            return;
+        }
+        void this.#rediscoverAndStart();
+    }
+
+    async #rediscoverAndStart() {
+        const generation = ++this.#verifyGeneration;
+        this.#setState('initializing');
+        this.#initialized = false;
+        await this.init();
+        if (this.#disposed || this.#verifyGeneration !== generation) return;
+        if (!this.#initialized || !this.#available) {
+            this.#setError('Leitor de impressão digital indisponível. Use sua senha.');
+            return;
+        }
+        this.#needsRediscovery = false;
         this.#setState('idle');
         this.start();
     }
