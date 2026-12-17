@@ -56,10 +56,11 @@ export default class Brightness extends Object {
         return this.#ready;
     }
 
-    /** True when a backlight device exists for the built-in screen. */
+    /** Astal can expose a device with a negative reading when no backlight is usable. */
     @property
     get screenAvailable(): boolean {
-        return this.#screenDev !== null;
+        const value = this.#screenDev?.brightness;
+        return value !== undefined && value >= 0 && value <= 1;
     }
 
     /** Screen brightness [0–1] */
@@ -105,7 +106,8 @@ export default class Brightness extends Object {
             // Device.brightness fires notify::brightness when the percentage changes.
             screenDev?.connect('notify::brightness', () => {
                 this.notify('screen');
-                this.#screenOsd.trigger();
+                this.notify('screen-available');
+                if (this.screenAvailable) this.#screenOsd.trigger();
             });
             kbdDev?.connect('notify::brightness', () => {
                 this.notify('kbd');
@@ -116,6 +118,7 @@ export default class Brightness extends Object {
             svc.connect('brightness-changed', (_device: unknown) => {
                 // Re-notify both — the device param tells us which one,
                 // but re-notifying both is simpler and harmless.
+                this.notify('screen-available');
                 this.notify('screen');
                 this.notify('kbd');
             });
