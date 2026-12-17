@@ -12,6 +12,7 @@ import LayoutService from '@shade/services/display/layouts';
 import Touchpad from '@shade/services/input/touchpad';
 import {requestHandler} from '@shade/services/state/requestHandler';
 import ShellState from '@shade/services/state/shellState';
+import Diagnostics from '@shade/services/diagnostics';
 import {boot} from '@shade/widgets/index';
 import {gettext} from 'gettext';
 import {register} from 'gnim/gobject';
@@ -65,11 +66,16 @@ export class ShadeShell extends Adw.Application {
      *  services, action wiring, and per-widget mounting with error isolation. */
     private bootstrapUi() {
         this.initIcons();
+        const diagnostics = Diagnostics.get_default();
+        ServiceRegistry.get_default().register({name: 'Diagnostics', service: diagnostics, order: 0});
+        diagnostics.start();
 
         try {
             this.#rootDisposers = boot(this);
+            diagnostics.ready(true);
         } catch (e) {
             logger.error('app', 'bootstrapUi failed:', e);
+            diagnostics.ready(false);
         }
     }
 

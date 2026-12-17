@@ -5,6 +5,7 @@ Shade is a GTK4/libadwaita desktop shell for Hyprland, with a greetd sign-in app
 ## Documentation
 
 - [User workflows](docs/workflows.md): entry points, steps, visible outcomes, and implementation trails.
+- [Local diagnostics](docs/diagnostics.md): private JSONL data for investigating shell stalls and screen sharing.
 - [Architecture and visual design](docs/design.md): boot flow, shell surfaces, and current styling conventions.
 - [GTK4/libadwaita style guide](docs/STYLEGUIDE.md): native CSS variables and widget classes.
 - [Feature specifications](docs/specs/): source-linked references; older specifications may not match the current implementation.

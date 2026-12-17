@@ -1,3 +1,4 @@
+import Diagnostics from '@shade/services/diagnostics';
 import GLib from 'gi://GLib?version=2.0';
 import GLibUnix from 'gi://GLibUnix?version=2.0';
 import logger, {initLoggerFromSettings, perf} from '@shade/core/logger';
@@ -67,6 +68,6 @@ try {
     logger.error('main', 'fatal error in app.runAsync:', e);
 }
 
-perf.stop('main.ts startup');
+await Diagnostics.get_default().finish(exitCode);
 logger.log(`exiting with ${exitCode}`);
 exit(exitCode);

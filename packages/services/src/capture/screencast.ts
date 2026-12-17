@@ -1,3 +1,4 @@
+import Diagnostics from '../diagnostics';
 import {defineService} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
@@ -47,29 +48,30 @@ export class Screencast extends GObject {
         try {
             const process = Process.subprocessv(['pw-dump', '--monitor', '--no-colors']);
             this.#process = process;
+            Diagnostics.get_default().screencastWatcher('started');
             process.connect('stdout', (_p: Process, line: string) => {
                 try {
                     for (const document of this.#framer.push(`${line}\n`)) {
                         this.#graph.apply(document);
                         this.#publish();
                     }
-                } catch (error) {
-                    logger.error(
-                        'screencast',
-                        `Invalid pw-dump stream; stopping watcher: ${error}`
-                    );
+                } catch {
+                    Diagnostics.get_default().screencastWatcher('invalid-stream');
+                    logger.error('screencast', 'Invalid pw-dump stream; stopping watcher');
                     this.stop();
                 }
             });
-            process.connect('exit', () => {
+            process.connect('exit', (_p: Process, code: number, signaled: boolean) => {
                 if (this.#process !== process) return;
                 this.#process = null;
                 this.#framer.reset();
                 this.#graph.clear();
                 this.#publish();
+                Diagnostics.get_default().screencastWatcher('exit', code, signaled);
             });
-        } catch (error) {
-            logger.warn('screencast', `Could not start pw-dump: ${error}`);
+        } catch {
+            Diagnostics.get_default().screencastWatcher('error');
+            logger.warn('screencast', 'Could not start pw-dump');
         }
     }
 
@@ -79,6 +81,7 @@ export class Screencast extends GObject {
         this.#framer.reset();
         this.#graph.clear();
         process?.kill();
+        if (process) Diagnostics.get_default().screencastWatcher('stopped');
         this.#publish();
     }
 
@@ -87,7 +90,10 @@ export class Screencast extends GObject {
     }
 
     #publish() {
+        const previous = this.#sources.length;
         this.#sources = this.#graph.sources;
+        const count = this.#sources.length;
+        if (previous !== count) Diagnostics.get_default().screencastChanged(count, previous);
         this.notify('sources');
         this.notify('active');
     }
