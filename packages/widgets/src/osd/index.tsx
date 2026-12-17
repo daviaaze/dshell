@@ -9,10 +9,21 @@ import Touchpad from '@shade/services/input/touchpad';
 import WindowManager from '@shade/services/state/windowManager';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {bind, computed, createState, onCleanup, With} from 'gnim';
+import {prewarmSurface} from '../common/prewarmSurface';
 import {OPAQUE_SURFACE_CSS} from '../common/surface';
 import Popup, {HIDE_DELAY_MS} from './popup';
 import Slider from './slider';
 import TouchpadOsd from './touchpad';
+
+/** Set while the OSD is mounted; lets bootstrap warm its surface before the first show. */
+let warmOsdWindow: ((onSettled: () => void) => () => void) | null = null;
+
+/** Warm the OSD's layer surface and renderer (see `prewarmSurface`); returns a cancel. */
+export function prewarmOsd(onSettled: () => void): () => void {
+    if (warmOsdWindow) return warmOsdWindow(onSettled);
+    onSettled();
+    return () => {};
+}
 
 export default () => {
     const hyprland = getHyprland();
@@ -70,7 +81,14 @@ export default () => {
             ref={(self) => {
                 const manager = WindowManager.get_default();
                 manager.setOsd(self);
+                warmOsdWindow = (onSettled) =>
+                    prewarmSurface(self, {
+                        wanted: windowVisible,
+                        setPrewarming: () => {},
+                        onSettled,
+                    });
                 onCleanup(() => {
+                    warmOsdWindow = null;
                     if (manager.osd === self) manager.setOsd(null);
                 });
             }}

@@ -7,8 +7,9 @@ import {cityName, fmtDuration, fmtOffset} from '@shade/core/time';
 import Clock from '@shade/services/time/clock';
 import TimerService from '@shade/services/time/timerService';
 import {type Accessor, bind, computed, effect, For, onCleanup} from 'gnim';
-import {getPopoverMaxHeight} from '../common/surface';
+import {useLazyPopoverContent} from '../common/lazyPopover';
 import {usePopoverCleanup} from '../common/popoverCleanup';
+import {getPopoverMaxHeight} from '../common/surface';
 import {TimerSection} from '../quicksettings/timer/TimerSection';
 
 const CITY_NAMES_PT: Record<string, string> = {
@@ -206,9 +207,10 @@ export default ({
                 });
             }}
         >
-            <Gtk.Popover slot="popover">
-                <ClockPopover />
-            </Gtk.Popover>
+            <Gtk.Popover
+                slot="popover"
+                ref={(self) => useLazyPopoverContent(self, () => <ClockPopover />)}
+            />
             <ClockLabel
                 hour={hour}
                 minute={minute}

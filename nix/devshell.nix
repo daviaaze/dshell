@@ -31,6 +31,7 @@ in
       ++ buildInputs
       ++ wrapperPackages
       ++ (with pkgs; [
+        bitwarden-cli
         libnotify
         pnpm_10
         nixd

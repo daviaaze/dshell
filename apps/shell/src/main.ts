@@ -2,6 +2,8 @@ import Diagnostics from '@shade/services/diagnostics';
 import GLib from 'gi://GLib?version=2.0';
 import GLibUnix from 'gi://GLibUnix?version=2.0';
 import logger, {initLoggerFromSettings, perf} from '@shade/core/logger';
+import {startLoopMonitor} from '@shade/core/loopMonitor';
+import {startSystemdWatchdog} from '@shade/core/watchdog';
 import Gettext from 'gettext';
 import {exit, programArgs, programInvocationName} from 'system';
 import {app} from './App';
@@ -48,6 +50,8 @@ perf.start('main.ts startup');
 logger.log('main.ts starting');
 
 initLoggerFromSettings();
+startLoopMonitor();
+startSystemdWatchdog();
 setupI18n();
 setupSignalHandlers();
 

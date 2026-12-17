@@ -268,6 +268,9 @@ export default () => {
                 Astal.WindowAnchor.RIGHT
             }
             monitor={focusedMonitor.as((m) => monitorIndexFromHyprland(m))}
+            // The window is transparent and the card is centered, far from the corners: the
+            // window's rounded clip never changes a pixel but costs rounded-clip shaders on first draw.
+            overflow={Gtk.Overflow.VISIBLE}
             css={TRANSPARENT_SURFACE_CSS}
         >
             <Gtk.Box

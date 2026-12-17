@@ -22,19 +22,18 @@ export default ({
 }) => {
     const shellState = ShellState.get_default();
     const audioCtrl = AudioController.get_default();
+    const orientation = vertical.as((v) =>
+        v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
+    );
+    const buttonClasses = vertical.as((v) =>
+        v ? ['flat', 'bar-vertical-content-button'] : ['flat']
+    );
+    const cursor = Gdk.Cursor.new_from_name('pointer', null);
     return (
-        <Gtk.Box
-            visible={visible}
-            spacing={4}
-            orientation={vertical.as((v) =>
-                v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
-            )}
-        >
+        <Gtk.Box visible={visible} spacing={4} orientation={orientation}>
             <Gtk.ToggleButton
-                cssClasses={vertical.as((v) =>
-                    v ? ['flat', 'bar-vertical-content-button'] : ['flat']
-                )}
-                cursor={Gdk.Cursor.new_from_name('pointer', null)}
+                cssClasses={buttonClasses}
+                cursor={cursor}
                 active={bind(shellState, 'qsOpen')}
                 onClicked={() => shellState.toggleQuickSettings()}
                 tooltipText={'Controles rápidos\nRole para ajustar o volume'}
@@ -50,12 +49,7 @@ export default ({
                     self.add_controller(scrollCtrl);
                 }}
             >
-                <Gtk.Box
-                    spacing={4}
-                    orientation={vertical.as((v) =>
-                        v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
-                    )}
-                >
+                <Gtk.Box spacing={4} orientation={orientation}>
                     <KeepAwakeIndicator />
                     <PowerIndicator />
                     <BluetoothIndicator />
@@ -67,10 +61,8 @@ export default ({
                 </Gtk.Box>
             </Gtk.ToggleButton>
             <Gtk.ToggleButton
-                cssClasses={vertical.as((v) =>
-                    v ? ['flat', 'bar-vertical-content-button'] : ['flat']
-                )}
-                cursor={Gdk.Cursor.new_from_name('pointer', null)}
+                cssClasses={buttonClasses}
+                cursor={cursor}
                 active={bind(shellState, 'notificationsOpen')}
                 onClicked={(self) => {
                     shellState.toggleNotifications();

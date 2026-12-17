@@ -5,7 +5,8 @@ export const SURFACE_PADDING = 12;
 export const SURFACE_SPACING = 8;
 export const SURFACE_SECTION_SPACING = 12;
 export const COMPACT_SURFACE_PADDING = 8;
-export const OPAQUE_SURFACE_CSS = 'background-color: @window_bg_color; color: @window_fg_color;';
+export const OPAQUE_SURFACE_CSS =
+    'background-color: var(--window-bg-color); color: var(--window-fg-color);';
 export const TRANSPARENT_SURFACE_CSS = 'background-color: transparent;';
 /** Added to every Astal layer window at boot; scopes shell-only CSS away from regular toplevels. */
 export const SHELL_SURFACE_CLASS = 'shell-surface';

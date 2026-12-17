@@ -6,11 +6,16 @@ import {type Accessor, bind} from 'gnim';
 import {setAccessibleName} from '../common/iconButton';
 import {usePopoverCleanup} from '../common/popoverCleanup';
 import {WeatherWidget} from '../common/weatherWidget';
+import {Deferred} from './deferred';
+import type {IdleQueue} from './idleQueue';
 
 export const WeatherButton = ({
+    queue,
     vertical,
     visible = true,
 }: {
+    /** The forecast popover builds in its own slice of this queue, long before it is opened. */
+    queue: IdleQueue;
     vertical: Accessor<boolean>;
     visible?: boolean | Accessor<boolean>;
 }) => {
@@ -33,7 +38,7 @@ export const WeatherButton = ({
             }}
         >
             <Gtk.Popover slot="popover" widthRequest={320}>
-                <WeatherWidget />
+                <Deferred queue={queue}>{() => <WeatherWidget />}</Deferred>
             </Gtk.Popover>
             <Gtk.Box
                 orientation={vertical.as((v) =>

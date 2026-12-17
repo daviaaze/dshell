@@ -56,6 +56,12 @@ export interface WidgetDef {
     actions?: Partial<WidgetActions>;
     /** Lazy widgets are declared but not mounted at boot (e.g. settings). */
     lazy?: boolean;
+    /**
+     * Mounted one per idle callback after the essential widgets, so startup does not freeze the
+     * shell for the sum of every panel's construction. Not for widgets that must exist at once
+     * (lockscreen, bar, wallpaper).
+     */
+    deferred?: boolean;
 }
 
 const serviceSpecs = new Map<string, ServiceSpec>();

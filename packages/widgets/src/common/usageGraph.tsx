@@ -1,6 +1,6 @@
 import Gtk from 'gi://Gtk?version=4.0';
 import {drawUsageGraph} from '@shade/services/monitoring/usageGraph';
-import {type Accessor, effect} from 'gnim';
+import {type Accessor, onCleanup} from 'gnim';
 
 /**
  * Line graph for a fixed-length sample window. Values are drawn right-aligned
@@ -40,10 +40,26 @@ export function UsageGraph({
                         max,
                     })
                 );
-                effect(() => {
-                    values();
-                    secondary?.();
-                    self.queue_draw();
+                // Redraw only while visible: a closed popover must not repaint on every sample.
+                let watches: (() => void)[] = [];
+                const stop = () => {
+                    for (const unwatch of watches) unwatch();
+                    watches = [];
+                };
+                const redraw = () => self.queue_draw();
+                const mapId = self.connect('map', () => {
+                    stop();
+                    watches = [
+                        values.subscribe(redraw),
+                        ...(secondary ? [secondary.subscribe(redraw)] : []),
+                    ];
+                    redraw();
+                });
+                const unmapId = self.connect('unmap', stop);
+                onCleanup(() => {
+                    stop();
+                    self.disconnect(mapId);
+                    self.disconnect(unmapId);
                 });
             }}
         />

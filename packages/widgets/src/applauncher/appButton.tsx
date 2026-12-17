@@ -21,48 +21,62 @@ export function launchFromLauncher(application: Apps.Application) {
     launchApp(application);
 }
 
+/**
+ * One reusable result row. The row is built once and rebinds to whichever app
+ * occupies its slot, so a new query updates labels instead of rebuilding widgets.
+ * Hidden while its slot holds no app.
+ */
 export default ({
     application,
     highlighted,
 }: {
-    application: Apps.Application;
+    application: Accessor<Apps.Application | undefined>;
     /** True for the row that Enter will launch. */
     highlighted: Accessor<boolean>;
 }) => {
     const shortcutEnabled = generalSettings().launcherShortcutBadges();
-    const shortcut = shortcutEnabled
-        ? CompositorSettings.get_default().getLaunchShortcut(application.entry ?? application.name)
-              ?.keys
-        : undefined;
+    const shortcut = computed(() => {
+        const app = application();
+        if (!app || !shortcutEnabled) return undefined;
+        return CompositorSettings.get_default().getLaunchShortcut(app.entry ?? app.name)?.keys;
+    });
     return (
         <Gtk.Button
+            visible={application.as((a) => a !== undefined)}
             cursor={Gdk.Cursor.new_from_name('pointer', null)}
             cssClasses={computed(() =>
                 highlighted()
                     ? ['app-button', 'flat', 'app-button-primary']
                     : ['app-button', 'flat']
             )}
-            onClicked={() => launchFromLauncher(application)}
+            onClicked={() => {
+                const app = application();
+                if (app) launchFromLauncher(app);
+            }}
         >
             <Gtk.Box spacing={8}>
-                <Gtk.Image iconName={application.iconName || ''} pixelSize={48} />
+                <Gtk.Image iconName={application.as((a) => a?.iconName || '')} pixelSize={48} />
                 <Gtk.Box orientation={Gtk.Orientation.VERTICAL}>
-                    <Gtk.Label wrap cssClasses={['title-2']} label={application.name} xalign={0} />
+                    <Gtk.Label
+                        wrap
+                        cssClasses={['title-2']}
+                        label={application.as((a) => a?.name ?? '')}
+                        xalign={0}
+                    />
                     <Gtk.Label
                         cssClasses={['body']}
-                        label={application.description}
-                        tooltipText={application.description}
+                        label={application.as((a) => a?.description ?? '')}
+                        tooltipText={application.as((a) => a?.description ?? '')}
                         xalign={0}
                         maxWidthChars={40}
                         ellipsize={Pango.EllipsizeMode.END}
                     />
-                    {shortcut && (
-                        <Gtk.Label
-                            cssClasses={['caption', 'dimmed']}
-                            label={`Atalho: ${shortcut}`}
-                            xalign={0}
-                        />
-                    )}
+                    <Gtk.Label
+                        visible={shortcut.as((s) => !!s)}
+                        cssClasses={['caption', 'dimmed']}
+                        label={shortcut.as((s) => (s ? `Atalho: ${s}` : ''))}
+                        xalign={0}
+                    />
                 </Gtk.Box>
             </Gtk.Box>
         </Gtk.Button>

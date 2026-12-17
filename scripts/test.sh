@@ -29,7 +29,8 @@ exec python3 packages/services/src/clipboard/cryptoWorker.py "$@"
 EOF
 chmod +x "$schema_dir/shade-clipboard-crypto" || die "cannot make the clipboard test helper executable"
 defines=(-d 'import.meta.domain="com.caioasmuniz.shade_shell"'
-         -d 'import.meta.datadir="/tmp"' -d "import.meta.bindir=\"$schema_dir\"")
+         -d 'import.meta.datadir="/tmp"' -d "import.meta.bindir=\"$schema_dir\""
+         -d "import.meta.bitwardenWorkerPath=\"$PWD/packages/services/src/bitwarden/worker.py\"")
 schema_count() { find "$schema_dir" -name '*.gschema.xml' | wc -l; }
 for dir in packages/core/src/settings packages/services/src/settings \
            packages/services/src/location packages/services/src/time; do

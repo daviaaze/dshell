@@ -1,25 +1,26 @@
 import AstalBattery from 'gi://AstalBattery';
-import {SURFACE_SPACING, getPopoverMaxHeight} from '../common/surface';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
+import RemoteSystemUsage from '@shade/services/monitoring/remoteSystemUsage';
 import SystemUsage, {
-    HISTORY_LENGTH,
     type CpuCoreUsage,
+    HISTORY_LENGTH,
     type StorageUsage,
     type UsageOptions,
 } from '@shade/services/monitoring/systemUsage';
-import RemoteSystemUsage from '@shade/services/monitoring/remoteSystemUsage';
 import BatteryHistory, {
     BATTERY_HISTORY_SLOTS,
     BATTERY_HISTORY_SPAN_S,
 } from '@shade/services/power/batteryHistory';
 import {barSettings} from '@shade/services/settings/bar.gschema';
 import type {Accessor} from 'gnim';
-import {bind, computed, onCleanup, effect, untrack} from 'gnim';
-import {usePopoverCleanup} from '../common/popoverCleanup';
+import {bind, computed, effect, onCleanup, untrack} from 'gnim';
 import {setAccessibleName} from '../common/iconButton';
+import {useLazyPopoverContent} from '../common/lazyPopover';
+import {usePopoverCleanup} from '../common/popoverCleanup';
+import {getPopoverMaxHeight, SURFACE_SPACING} from '../common/surface';
 import {UsageGraph} from '../common/usageGraph';
 import {openSettings} from '../settings/settingsOpen';
 
@@ -817,12 +818,19 @@ export default ({
         const release = untrack(() => (remoteSelected ? remote.subscribe() : local.subscribe()));
         onCleanup(release);
     });
+    effect(() => {
+        if (!(typeof visible === 'boolean' ? visible : visible())) return;
+        if (isRemote() || !settings.showNetworkUsage()) return;
+        onCleanup(untrack(() => local.subscribeNetwork()));
+    });
     let popover: Gtk.Popover | null = null;
     let popoverShown = false;
+    let releaseDetail: (() => void) | null = null;
     let releaseProcesses: (() => void) | null = null;
     let releaseBattery: (() => void) | null = null;
     const syncSubscriptions = () => {
         if (popoverShown && !isRemote()) {
+            releaseDetail ??= local.subscribeDetail();
             if (settings.systemUsageShowProcesses())
                 releaseProcesses ??= local.subscribeProcesses();
             else {
@@ -831,6 +839,8 @@ export default ({
             }
             releaseBattery ??= BatteryHistory.get_default().subscribe();
         } else {
+            releaseDetail?.();
+            releaseDetail = null;
             releaseProcesses?.();
             releaseProcesses = null;
             releaseBattery?.();
@@ -898,15 +908,20 @@ export default ({
                 slot="popover"
                 ref={(self) => {
                     popover = self;
+                    useLazyPopoverContent(self, () => (
+                        <SystemUsagePopover
+                            onOpenMonitor={openMonitor}
+                            usage={usage}
+                            isRemote={isRemote}
+                        />
+                    ));
                     self.connect('show', () => {
                         popoverShown = true;
                         syncSubscriptions();
                     });
                     self.connect('hide', stop);
                 }}
-            >
-                <SystemUsagePopover onOpenMonitor={openMonitor} usage={usage} isRemote={isRemote} />
-            </Gtk.Popover>
+            />
             <Gtk.Box
                 orientation={vertical.as((value) =>
                     value ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL

@@ -21,6 +21,7 @@ const retryTimers = {text: new Timeout(), image: new Timeout()};
 const retryAttempts = {text: 0, image: 0};
 const MAX_RESTARTS = 3;
 let activeCallback: ClipboardChangeCallback | null = null;
+let suppressions = 0;
 
 const sensitivePatterns = SENSITIVE_MIME_TYPES.map((type) => `*"\n${type}\n"*`).join('|');
 const WATCH_SCRIPT = `
@@ -36,14 +37,14 @@ printf '%s\\t%s\\t%s\\n' "$(printf '%s' "$types" | base64 -w0)" "$(printf '%s' "
 `;
 
 function restartWatcher(type: ClipType): void {
-    if (!activeCallback) return;
+    if (!activeCallback || suppressions > 0) return;
     if (retryAttempts[type] >= MAX_RESTARTS) {
         logger.error('clipboard', `${type} watcher stopped after ${MAX_RESTARTS} retries`);
         return;
     }
     const delay = 250 * 4 ** retryAttempts[type]++;
     retryTimers[type].start(delay, () => {
-        if (!activeCallback) return;
+        if (!activeCallback || suppressions > 0) return;
         try {
             spawnWatcher(type);
         } catch (error) {
@@ -122,6 +123,7 @@ function spawnWatcher(type: ClipType): void {
 export function startClipboardWatcher(callback: ClipboardChangeCallback): void {
     if (activeCallback) return;
     activeCallback = callback;
+    if (suppressions > 0) return;
     try {
         spawnWatcher('text');
         spawnWatcher('image');
@@ -134,6 +136,10 @@ export function startClipboardWatcher(callback: ClipboardChangeCallback): void {
 
 export function stopClipboardWatcher(): void {
     activeCallback = null;
+    stopWatchers();
+}
+
+function stopWatchers(): void {
     for (const type of ['text', 'image'] as const) {
         retryTimers[type].cancel();
         retryAttempts[type] = 0;
@@ -141,6 +147,30 @@ export function stopClipboardWatcher(): void {
         watchers[type] = null;
         watcher?.kill();
     }
+}
+
+/**
+ * Stop capture before publishing a sensitive offer, including pending child output
+ * and restarts. A lease survives stop/start so service teardown cannot resume it.
+ */
+export function suspendClipboardWatcher(): () => void {
+    suppressions++;
+    stopWatchers();
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        suppressions--;
+        if (suppressions > 0 || !activeCallback) return;
+        for (const type of ['text', 'image'] as const) {
+            try {
+                spawnWatcher(type);
+            } catch (error) {
+                logger.warn('clipboard', `could not resume ${type} watcher:`, error);
+                restartWatcher(type);
+            }
+        }
+    };
 }
 
 export function isWatching(): boolean {

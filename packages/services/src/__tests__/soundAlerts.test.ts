@@ -52,6 +52,29 @@ describe('sound playback gating', () => {
         expect(calls.length).toBe(1);
     });
 
+    it('plays the bundled bomb sounds from the data dir and still honours the battery switch and DND', () => {
+        const f = fixture();
+        const player = new SoundPlayer(() => f.policy, {
+            available: () => true,
+            now: () => 0,
+            spawn: (argv) => { f.calls.push(argv); return Promise.resolve(''); },
+            failed: () => {},
+        }, '/share');
+        player.play('bomb-arming');
+        player.play('bomb-armed');
+        expect(f.calls).toEqual([
+            ['canberra-gtk-play', '--file', '/share/shade-shell/sounds/bomb-arming.wav'],
+            ['canberra-gtk-play', '--file', '/share/shade-shell/sounds/bomb-armed.wav'],
+        ]);
+        f.calls.length = 0;
+        f.policy.battery = false;
+        player.play('bomb-armed');
+        f.policy.battery = true;
+        f.policy.dnd = true;
+        player.play('bomb-armed');
+        expect(f.calls).toEqual([]);
+    });
+
     it('respects the master toggle, DND and unavailable sound player', () => {
         const f = fixture();
         f.policy.enabled = false;

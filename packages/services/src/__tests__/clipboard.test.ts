@@ -220,27 +220,33 @@ describe('EncryptedStore', () => {
         expect(store.getEntry('content-0')).toBeNull();
     });
 
-    it.async('entriesChanged signal fires when a flush persists', async () => {
+    it.async('entriesChanged publishes a capture without waiting for persistence', async () => {
         const store = freshStore();
-        let signalFired = false;
-        (store as unknown as {connect(s: string, cb: () => void): number}).connect(
-            'entries-changed',
-            () => {
-                signalFired = true;
-            }
-        );
-        store.addEntry({
-            id: 'signal-test',
-            type: 'text',
-            content: 'signal check',
-            mimeType: 'text/plain',
-            timestamp: 1000,
-            pinned: false,
+        const snapshots: string[][] = [];
+        const signals = store as unknown as {
+            connect(signal: string, callback: () => void): number;
+            disconnect(id: number): void;
+        };
+        const handler = signals.connect('entries-changed', () => {
+            snapshots.push(store.getAllEntries().map((entry) => entry.id));
         });
-        // Debounce never fires without a main loop in tests — flush via
-        // shutdown, which is the same write path.
-        await store.shutdown();
-        expect(signalFired).toBe(true);
+        try {
+            store.addEntry({
+                id: 'signal-test',
+                type: 'text',
+                content: 'signal check',
+                mimeType: 'text/plain',
+                timestamp: 1000,
+                pinned: false,
+            });
+            expect(snapshots).toEqual([['signal-test']]);
+            await store.shutdown();
+            expect(snapshots).toEqual([['signal-test']]);
+        } finally {
+            signals.disconnect(handler);
+            await store.shutdown();
+            store.testReset();
+        }
     });
 });
 

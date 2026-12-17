@@ -12,7 +12,6 @@
  *   `ClipboardItem`           → `ClipboardEntry`
  */
 
-import Gdk from 'gi://Gdk?version=4.0';
 import logger from '@shade/core/logger';
 import type {ClipboardEntry} from './history';
 import {copyEntryToClipboard, deleteEntry, getHistory, searchHistory} from './history';
@@ -58,25 +57,7 @@ export async function searchClipboard(query: string, callback: (items: Clipboard
 }
 
 export async function copyClipboardItem(item: ClipboardEntry) {
-    try {
-        // Find the actual entry in our history to get the full record
-        const entries = getHistory();
-        const entry = entries.find((e) => e.id === item.id);
-        if (entry) {
-            await copyEntryToClipboard(entry);
-        } else {
-            // Fallback: if the entry isn't found (shouldn't happen), try to
-            // reconstruct from the ClipboardItem. For text, use the text field.
-            // For images, we can't reconstruct without the file.
-            logger.warn('clipboard', 'entry not found in history, creating from item');
-            const display = Gdk.Display.get_default();
-            if (display) {
-                display.get_clipboard().set(item.content);
-            }
-        }
-    } catch (e) {
-        logger.error('clipboard', 'failed to copy item:', e);
-    }
+    await copyEntryToClipboard(item);
 }
 
 export async function deleteClipboardItem(id: string) {

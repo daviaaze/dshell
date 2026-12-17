@@ -17,15 +17,11 @@ export function bindWorkspaceClientIcon(
     resolveIcon: (client: Hyprland.Client) => string = getAppIcon
 ): Accessor<string> {
     const clientClass = bind(client, 'class');
-    const clientTitle = bind(client, 'title');
     const initialClass = bind(client, 'initial-class');
-    const initialTitle = bind(client, 'initial-title');
 
     return computed(() => {
         clientClass();
-        clientTitle();
         initialClass();
-        initialTitle();
         return resolveIcon(client);
     });
 }
@@ -42,14 +38,20 @@ export default ({
     const hyprland = getHyprland();
     if (!hyprland) return null;
 
+    // Shared by every workspace row: one signal connection per source instead of one per
+    // workspace, and one orientation computation instead of two per workspace.
+    const orientation = vertical.as((v) =>
+        v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
+    );
+    const focusedBinding = bind(hyprland, 'focused-client');
+    const activeBinding = bind(monitor, 'active-workspace');
+    const specialBinding = bind(monitor, 'special-workspace');
+    const focusedClient = computed(() => focusedBinding());
+    const activeWorkspace = computed(() => activeBinding());
+    const specialWorkspace = computed(() => specialBinding());
+
     return (
-        <Gtk.Box
-            visible={visible}
-            orientation={vertical.as((v) =>
-                v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
-            )}
-            spacing={8}
-        >
+        <Gtk.Box visible={visible} orientation={orientation} spacing={8}>
             <For
                 each={bind(hyprland, 'workspaces').as((ws) =>
                     ws.filter((ws) => ws.get_monitor() === monitor).sort((a, b) => a.id - b.id)
@@ -58,8 +60,8 @@ export default ({
                 {(ws: Hyprland.Workspace) => {
                     // Guard against race condition: only set activeName if the
                     // client toggle actually exists in this workspace's group.
-                    const focusedClient = bind(hyprland, 'focused-client');
-                    const wsClients = bind(ws, 'clients');
+                    const clientsBinding = bind(ws, 'clients');
+                    const wsClients = computed(() => clientsBinding());
 
                     const activeName = computed(() => {
                         const client = focusedClient();
@@ -80,10 +82,7 @@ export default ({
                     const tooltip = special
                         ? `${special.charAt(0).toUpperCase()}${special.slice(1)} (área de trabalho especial)`
                         : `Área de trabalho ${ws.id}`;
-                    const shownWorkspace = bind(
-                        monitor,
-                        special ? 'special-workspace' : 'active-workspace'
-                    );
+                    const shownWorkspace = special ? specialWorkspace : activeWorkspace;
                     const isShown = computed(() => shownWorkspace() === ws);
                     const switchWorkspace = () =>
                         hyprland.dispatch(
@@ -100,9 +99,7 @@ export default ({
                                     ? wsClients.as((clients) => toArray(clients).length > 0)
                                     : true
                             }
-                            orientation={vertical.as((v) =>
-                                v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
-                            )}
+                            orientation={orientation}
                             spacing={4}
                         >
                             <Gtk.ToggleButton
@@ -117,7 +114,7 @@ export default ({
                             >
                                 <Gtk.Label label={label} />
                             </Gtk.ToggleButton>
-                            <For each={bind(ws, 'clients')}>
+                            <For each={wsClients}>
                                 {(client: Hyprland.Client) => {
                                     const iconName = bindWorkspaceClientIcon(client);
                                     const clientTitle = bind(client, 'title');

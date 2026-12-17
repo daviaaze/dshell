@@ -161,6 +161,9 @@ in
               Restart = "on-failure";
               RestartSec = "3";
               Type = "exec";
+              # The shell pings systemd from its main loop; a wedged loop is restarted.
+              WatchdogSec = "30";
+              NotifyAccess = "main";
             };
           };
         })

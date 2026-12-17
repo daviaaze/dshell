@@ -2,6 +2,7 @@
 export const SENSITIVE_MIME_TYPES = [
     'x-kde-passwordManagerHint',
     'application/x-kde-passwordManagerHint',
+    'application/x-kde-passwordmanagerhint',
     'application/x-keepassxc-clipboard-secret',
 ] as const;
 

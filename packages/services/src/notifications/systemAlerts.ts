@@ -6,7 +6,10 @@ import logger from '@shade/core/logger';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {generalSettings} from '@shade/core/settings/general.gschema';
 import BluetoothService from '../bluetooth/bluetoothService';
-import {getDeviceBatteryPercentage, retainBluetoothBatteryDevices} from '../monitoring/bluetoothBattery';
+import {
+    getDeviceBatteryPercentage,
+    retainBluetoothBatteryDevices,
+} from '../monitoring/bluetoothBattery';
 import SystemUsage from '../monitoring/systemUsage';
 import {
     buildAlertNotification,
@@ -30,15 +33,22 @@ export class DesktopAlertPublisher {
     #pending = new Map<string, Promise<void>>();
     #generation = 0;
 
-    constructor(private readonly send: (content: AlertNotification, replacesId: number) => Promise<number>) {}
+    constructor(
+        private readonly send: (content: AlertNotification, replacesId: number) => Promise<number>
+    ) {}
 
     publish(alert: SystemAlert, revealDeviceName = true): Promise<void> {
         const generation = this.#generation;
-        const task = (this.#pending.get(alert.key) ?? Promise.resolve()).catch(() => {}).then(async () => {
-            if (generation !== this.#generation) return;
-            const id = await this.send(buildAlertNotification(alert, revealDeviceName), this.#ids.get(alert.key) ?? 0);
-            if (generation === this.#generation) this.#ids.set(alert.key, id);
-        });
+        const task = (this.#pending.get(alert.key) ?? Promise.resolve())
+            .catch(() => {})
+            .then(async () => {
+                if (generation !== this.#generation) return;
+                const id = await this.send(
+                    buildAlertNotification(alert, revealDeviceName),
+                    this.#ids.get(alert.key) ?? 0
+                );
+                if (generation === this.#generation) this.#ids.set(alert.key, id);
+            });
         this.#pending.set(alert.key, task);
         return task.finally(() => {
             if (this.#pending.get(alert.key) === task) this.#pending.delete(alert.key);
@@ -75,12 +85,16 @@ export default class SystemAlertService {
     #nameWatch = 0;
     #owner: string | null | undefined;
     #cancellable: Gio.Cancellable | null = null;
-    #publisher = new DesktopAlertPublisher((content, replacesId) => this.#send(content, replacesId));
+    #publisher = new DesktopAlertPublisher((content, replacesId) =>
+        this.#send(content, replacesId)
+    );
 
     /** Sounds consume exactly the same debounced/hysteretic decisions as notifications. */
     onAlert(listener: (alert: SystemAlert) => void): () => void {
         this.#listeners.add(listener);
-        return () => { this.#listeners.delete(listener); };
+        return () => {
+            this.#listeners.delete(listener);
+        };
     }
 
     init(settings: Settings): void {
@@ -89,41 +103,53 @@ export default class SystemAlertService {
         this.#cancellable = new Gio.Cancellable();
         try {
             this.#battery = AstalBattery.get_default();
-            this.#connections.push({source: this.#battery,
-                id: this.#battery.connect('notify', () => this.#queueSample())});
+            this.#connections.push({
+                source: this.#battery,
+                id: this.#battery.connect('notify', () => this.#queueSample()),
+            });
             this.#upower = AstalBattery.UPower.new();
             for (const signal of ['device-added', 'device-removed'] as const) {
-                this.#connections.push({source: this.#upower, id: this.#upower.connect(signal, () => {
-                    this.#reconcileLinePower();
-                    this.#queueSample();
-                })});
+                this.#connections.push({
+                    source: this.#upower,
+                    id: this.#upower.connect(signal, () => {
+                        this.#reconcileLinePower();
+                        this.#queueSample();
+                    }),
+                });
             }
-            this.#connections.push({source: this.#upower,
-                id: this.#upower.connect('notify::on-battery', () => this.#queueSample())});
+            this.#connections.push({
+                source: this.#upower,
+                id: this.#upower.connect('notify::on-battery', () => this.#queueSample()),
+            });
             this.#reconcileLinePower();
         } catch (error) {
             logger.warn('alerts', 'Battery/UPower unavailable:', error);
         }
         const bluetooth = BluetoothService.get_default();
-        this.#connections.push({source: bluetooth,
+        this.#connections.push({
+            source: bluetooth,
             id: bluetooth.connect('notify', (_source, pspec) => {
                 if (pspec.get_name() !== 'devices') return;
                 retainBluetoothBatteryDevices(bluetooth.devices);
                 this.#queueSample();
-            })});
+            }),
+        });
         const usage = SystemUsage.get_default();
-        // Keep the local monitor active even when its bar indicator is hidden. Never use remoteSystemUsage.
-        this.#unsubscribers.push(usage.subscribe());
+        // Alerts only need the slow temperature reading, so never force the 1 s full sampling.
+        // Never use remoteSystemUsage.
+        this.#unsubscribers.push(usage.subscribeTemperature());
         this.#unsubscribers.push(usage.temp.subscribe(() => this.#queueSample()));
         this.#unsubscribers.push(usage.tempAvailable.subscribe(() => this.#queueSample()));
         this.#nameWatch = Gio.bus_watch_name(
-            Gio.BusType.SESSION, NOTIFICATION_BUS, Gio.BusNameWatcherFlags.NONE,
+            Gio.BusType.SESSION,
+            NOTIFICATION_BUS,
+            Gio.BusNameWatcherFlags.NONE,
             (_connection, _name, owner) => this.#notificationOwnerChanged(owner),
             () => this.#notificationOwnerChanged(null)
         );
         this.#queueSample();
         // Also matures Bluetooth debounce and pending cooldowns without relying on another property change.
-        this.#timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+        this.#timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
             this.#sample();
             return GLib.SOURCE_CONTINUE;
         });
@@ -135,13 +161,18 @@ export default class SystemAlertService {
     }
 
     #reconcileLinePower(): void {
-        const devices = this.#upower?.get_devices().filter((device) =>
-            device.get_device_type() === AstalBattery.Type.LINE_POWER) ?? [];
+        const devices =
+            this.#upower
+                ?.get_devices()
+                .filter((device) => device.get_device_type() === AstalBattery.Type.LINE_POWER) ??
+            [];
         for (const connection of this.#linePowerConnections) {
             connection.source.disconnect(connection.id);
         }
-        this.#linePowerConnections = devices.map((source) => ({source,
-            id: source.connect('notify::online', () => this.#queueSample())}));
+        this.#linePowerConnections = devices.map((source) => ({
+            source,
+            id: source.connect('notify::online', () => this.#queueSample()),
+        }));
     }
 
     #queueSample(): void {
@@ -158,34 +189,60 @@ export default class SystemAlertService {
         if (!settings) return;
         const now = GLib.get_monotonic_time() / 1000;
         const battery = this.#battery;
-        const linePower = this.#upower?.get_devices().filter((device) =>
-            device.get_device_type() === AstalBattery.Type.LINE_POWER) ?? [];
-        const plugged = linePower.length > 0 ? linePower.some((device) => device.online)
-            : battery?.isPresent && this.#upower ? !this.#upower.onBattery : null;
-        const power = decideBatteryAlerts(this.#batteryState, {
-            percentage: battery ? battery.percentage * 100 : Number.NaN,
-            present: battery?.isPresent ?? false,
-            discharging: battery?.state === AstalBattery.State.DISCHARGING,
-            plugged,
-        }, now, {low: settings.alertBatteryLowThreshold(), critical: settings.alertBatteryCriticalThreshold()});
+        const linePower =
+            this.#upower
+                ?.get_devices()
+                .filter((device) => device.get_device_type() === AstalBattery.Type.LINE_POWER) ??
+            [];
+        const plugged =
+            linePower.length > 0
+                ? linePower.some((device) => device.online)
+                : battery?.isPresent && this.#upower
+                  ? !this.#upower.onBattery
+                  : null;
+        const power = decideBatteryAlerts(
+            this.#batteryState,
+            {
+                percentage: battery ? battery.percentage * 100 : Number.NaN,
+                present: battery?.isPresent ?? false,
+                discharging: battery?.state === AstalBattery.State.DISCHARGING,
+                plugged,
+            },
+            now,
+            {
+                low: settings.alertBatteryLowThreshold(),
+                critical: settings.alertBatteryCriticalThreshold(),
+            }
+        );
         this.#batteryState = power.state;
         for (const alert of power.alerts) this.#emit(alert);
 
         const usage = SystemUsage.get_default();
-        const temperature = decideTemperatureAlert(this.#temperatureState,
-            temperatureCelsius(usage.temp(), usage.tempAvailable()), now,
-            {warning: settings.alertTemperatureWarningThreshold(), critical: settings.alertTemperatureCriticalThreshold()});
+        const temperature = decideTemperatureAlert(
+            this.#temperatureState,
+            temperatureCelsius(usage.temp(), usage.tempAvailable()),
+            now,
+            {
+                warning: settings.alertTemperatureWarningThreshold(),
+                critical: settings.alertTemperatureCriticalThreshold(),
+            }
+        );
         this.#temperatureState = temperature.state;
         if (temperature.alert) this.#emit(temperature.alert);
 
         const devices = BluetoothService.get_default().devices;
         retainBluetoothBatteryDevices(devices);
-        const bluetooth = decideBluetoothAlerts(this.#bluetoothState, devices.map((device) => ({
-            id: `${device.adapter}/${device.address}`,
-            name: device.alias || device.name || '',
-            connected: device.connected,
-            percentage: device.connected ? getDeviceBatteryPercentage(device) : null,
-        })), now, {low: settings.alertBluetoothBatteryThreshold()});
+        const bluetooth = decideBluetoothAlerts(
+            this.#bluetoothState,
+            devices.map((device) => ({
+                id: `${device.adapter}/${device.address}`,
+                name: device.alias || device.name || '',
+                connected: device.connected,
+                percentage: device.connected ? getDeviceBatteryPercentage(device) : null,
+            })),
+            now,
+            {low: settings.alertBluetoothBatteryThreshold()}
+        );
         this.#bluetoothState = bluetooth.state;
         for (const alert of bluetooth.alerts) this.#emit(alert);
     }
@@ -194,17 +251,39 @@ export default class SystemAlertService {
         const settings = this.#settings;
         if (!settings) return;
         for (const listener of this.#listeners) {
-            try { listener(alert); } catch (error) { logger.warn('alerts', 'Alert listener failed:', error); }
+            try {
+                listener(alert);
+            } catch (error) {
+                logger.warn('alerts', 'Alert listener failed:', error);
+            }
         }
         let enabled: boolean;
         switch (alert.kind) {
-            case 'battery-low': case 'battery-critical': enabled = settings.alertBatteryEnabled(); break;
-            case 'power-plug': case 'power-unplug': enabled = settings.alertPowerEnabled(); break;
-            case 'temperature-warning': case 'temperature-critical': enabled = settings.alertTemperatureEnabled(); break;
-            case 'bluetooth-connected': case 'bluetooth-disconnected': enabled = settings.alertBluetoothEnabled(); break;
-            case 'bluetooth-battery-low': enabled = settings.alertBluetoothBatteryEnabled(); break;
+            case 'battery-low':
+            case 'battery-critical':
+                enabled = settings.alertBatteryEnabled();
+                break;
+            case 'power-plug':
+            case 'power-unplug':
+                enabled = settings.alertPowerEnabled();
+                break;
+            case 'temperature-warning':
+            case 'temperature-critical':
+                enabled = settings.alertTemperatureEnabled();
+                break;
+            case 'bluetooth-connected':
+            case 'bluetooth-disconnected':
+                enabled = settings.alertBluetoothEnabled();
+                break;
+            case 'bluetooth-battery-low':
+                enabled = settings.alertBluetoothBatteryEnabled();
+                break;
         }
-        if (!enabled || settings.notificationIgnoredApps().some((name) => name.toLowerCase() === 'shade')) return;
+        if (
+            !enabled ||
+            settings.notificationIgnoredApps().some((name) => name.toLowerCase() === 'shade')
+        )
+            return;
         const shell = ServiceRegistry.get_default().resolve<{screenlocked: boolean}>('ShellState');
         const revealName = !shell.screenlocked || settings.notificationLockscreenContent();
         this.#publisher.publish(alert, revealName).catch((error) => {
@@ -221,9 +300,19 @@ export default class SystemAlertService {
                 '/org/freedesktop/Notifications',
                 NOTIFICATION_BUS,
                 'Notify',
-                new GLib.Variant('(susssasa{sv}i)', ['Shade', replacesId, content.icon, content.summary,
-                    content.body, [], {urgency: new GLib.Variant('y', content.urgency),
-                        'suppress-sound': new GLib.Variant('b', true)}, content.urgency === 2 ? 0 : -1]),
+                new GLib.Variant('(susssasa{sv}i)', [
+                    'Shade',
+                    replacesId,
+                    content.icon,
+                    content.summary,
+                    content.body,
+                    [],
+                    {
+                        urgency: new GLib.Variant('y', content.urgency),
+                        'suppress-sound': new GLib.Variant('b', true),
+                    },
+                    content.urgency === 2 ? 0 : -1,
+                ]),
                 new GLib.VariantType('(u)'),
                 Gio.DBusCallFlags.NONE,
                 5000,
@@ -232,10 +321,14 @@ export default class SystemAlertService {
                     try {
                         const reply = connection.call_finish(result);
                         resolve(reply.get_child_value(0).get_uint32());
-                    } catch (error) { reject(error); }
+                    } catch (error) {
+                        reject(error);
+                    }
                 }
             );
-        } catch (error) { reject(error); }
+        } catch (error) {
+            reject(error);
+        }
         return promise;
     }
 
@@ -246,7 +339,8 @@ export default class SystemAlertService {
         this.#timer = this.#sampleIdle = this.#nameWatch = 0;
         this.#cancellable?.cancel();
         this.#cancellable = null;
-        for (const {source, id} of [...this.#connections, ...this.#linePowerConnections]) source.disconnect(id);
+        for (const {source, id} of [...this.#connections, ...this.#linePowerConnections])
+            source.disconnect(id);
         this.#connections = [];
         this.#linePowerConnections = [];
         for (const unsubscribe of this.#unsubscribers) unsubscribe();
@@ -264,5 +358,9 @@ export default class SystemAlertService {
 }
 
 // The sensor/Bluetooth services must be initialized before the first baseline snapshot.
-defineService({name: 'SystemAlerts', service: SystemAlertService.get_default(),
-    dependsOn: ['SystemUsage', 'BluetoothService', 'ShellState'], initArgs: () => [generalSettings()]});
+defineService({
+    name: 'SystemAlerts',
+    service: SystemAlertService.get_default(),
+    dependsOn: ['SystemUsage', 'BluetoothService', 'ShellState'],
+    initArgs: () => [generalSettings()],
+});

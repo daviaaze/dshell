@@ -20,6 +20,8 @@ const SOUND_CATEGORIES = {
     'service-login': 'capture',
     'battery-low': 'battery',
     'battery-caution': 'battery',
+    'bomb-arming': 'battery',
+    'bomb-armed': 'battery',
     'screen-lock': 'system',
     'screen-unlock': 'system',
     'power-plug': 'power',
@@ -32,6 +34,12 @@ const SOUND_CATEGORIES = {
 } as const;
 
 export type SoundId = keyof typeof SOUND_CATEGORIES;
+
+/** Sounds shipped in `<datadir>/shade-shell/sounds` instead of the freedesktop theme. */
+const BUNDLED_SOUNDS: Partial<Record<SoundId, string>> = {
+    'bomb-arming': 'bomb-arming.wav',
+    'bomb-armed': 'bomb-armed.wav',
+};
 type SoundCategory = (typeof SOUND_CATEGORIES)[SoundId];
 export type SoundPolicy = {enabled: boolean; dnd: boolean} & Record<SoundCategory, boolean>;
 type Settings = ReturnType<typeof generalSettings>;
@@ -81,7 +89,8 @@ export class SoundPlayer {
 
     constructor(
         private readonly policy: () => SoundPolicy,
-        private readonly runtime: SoundRuntime
+        private readonly runtime: SoundRuntime,
+        private readonly datadir: string = import.meta.datadir
     ) {}
 
     play(soundId: SoundId): void {
@@ -96,7 +105,10 @@ export class SoundPlayer {
         if (now - (this.#lastPlay.get(soundId) ?? -Infinity) < interval) return;
         if (!this.runtime.available()) return;
         try {
-            this.runtime.spawn(['canberra-gtk-play', '--id', soundId]).catch((error) => this.runtime.failed(error));
+            const file = BUNDLED_SOUNDS[soundId];
+            const argv = file === undefined ? ['canberra-gtk-play', '--id', soundId]
+                : ['canberra-gtk-play', '--file', GLib.build_filenamev([this.datadir, 'shade-shell', 'sounds', file])];
+            this.runtime.spawn(argv).catch((error) => this.runtime.failed(error));
             this.#lastPlay.set(soundId, now);
         } catch (error) {
             this.runtime.failed(error);
@@ -227,8 +239,9 @@ export default class SoundAlertService extends GObject {
     #systemAlert(alert: SystemAlert): void {
         if (this.#settings?.notificationIgnoredApps().some((name) => name.toLowerCase() === 'shade')) return;
         switch (alert.kind) {
-            case 'battery-low': case 'bluetooth-battery-low': this.play('battery-low'); break;
-            case 'battery-critical': this.play('battery-caution'); break;
+            case 'battery-low': this.play('bomb-arming'); break;
+            case 'bluetooth-battery-low': this.play('battery-low'); break;
+            case 'battery-critical': this.play('bomb-armed'); break;
             case 'power-plug': this.play('power-plug'); break;
             case 'power-unplug': this.play('power-unplug'); break;
             case 'bluetooth-connected': this.play('device-added'); break;

@@ -11,6 +11,26 @@ import zlib
 OUTPUT = "TEST-1"
 SAFE_ACTIONS = frozenset({"toggle-applauncher", "toggle-quicksettings", "toggle-notifications"})
 SAFE_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]*\Z")
+# Actions an interactive driver may activate: panel toggles, plus the profiling-only
+# `debug-*` actions the shell registers under SHADE_PROFILE. Never record/screenshot/lockscreen.
+DRIVE_PANEL_ACTIONS = SAFE_ACTIONS | {"toggle-settings", "close-all"}
+DEBUG_ACTION = re.compile(r"debug-[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+
+
+class DriveActions:
+    def __contains__(self, name):
+        return name in DRIVE_PANEL_ACTIONS or bool(DEBUG_ACTION.fullmatch(name))
+
+
+DRIVE_ACTIONS = DriveActions()
+
+
+def activate_parameters(parameter=None):
+    """`org.gtk.Actions.Activate` parameter array in GVariant text form: `[]` or `[<'text'>]`."""
+    if parameter is None:
+        return "[]"
+    escaped = parameter.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
+    return f"[<'{escaped}'>]"
 
 
 def parse_sizes(value):

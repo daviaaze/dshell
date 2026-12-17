@@ -23,6 +23,7 @@ import {
     upsertToast,
 } from '../common/notificationModel';
 import PopupWindow from '../common/PopupWindow';
+import {prewarmSurface} from '../common/prewarmSurface';
 
 /** Criticals are pinned against ordinary chatter; overflow remains in the center. */
 const POPUP_CAP = 3;
@@ -44,9 +45,7 @@ const NotificationContent = ({
     const [notifications, setNotifications] = createState<Notifd.Notification[]>([]);
     const countdowns = new Map<number, ToastCountdown>();
     const hovered = new Set<number>();
-    const cardMaxHeight = computed(() =>
-        notificationToastCardHeight(monitorHeight())
-    );
+    const cardMaxHeight = computed(() => notificationToastCardHeight(monitorHeight()));
 
     effect(() => {
         setNotificationCount(notifications().length);
@@ -149,6 +148,16 @@ const NotificationContent = ({
     );
 };
 
+/** Set while the toast window is mounted; lets bootstrap warm its surface before the first toast. */
+let warmToastWindow: ((onSettled: () => void) => () => void) | null = null;
+
+/** Warm the toast popup's layer surface and renderer (see `prewarmSurface`); returns a cancel. */
+export function prewarmNotificationToasts(onSettled: () => void): () => void {
+    if (warmToastWindow) return warmToastWindow(onSettled);
+    onSettled();
+    return () => {};
+}
+
 export default () => {
     const {value: notifd} = useNotifd();
     const [notificationCount, setNotificationCount] = createState(0);
@@ -197,8 +206,9 @@ export default () => {
             scheduleResize();
         };
         updateGeometry();
-        const signals = (['notify::geometry', 'notify::scale-factor'] as const)
-            .map((signal) => current.connect(signal, updateGeometry));
+        const signals = (['notify::geometry', 'notify::scale-factor'] as const).map((signal) =>
+            current.connect(signal, updateGeometry)
+        );
         onCleanup(() => {
             for (const signal of signals) current.disconnect(signal);
         });
@@ -223,16 +233,24 @@ export default () => {
             )}
             ref={(self) => {
                 popupWidget = self;
+                // Toasts are only wanted once a notification exists; an empty stack maps as a 1x1 surface.
+                warmToastWindow = (onSettled) =>
+                    prewarmSurface(self, {
+                        wanted: () => notificationCount() > 0,
+                        setPrewarming: () => {},
+                        onSettled,
+                    });
                 const mapped = self.connect('map', scheduleResize);
                 scheduleResize();
                 onCleanup(() => {
                     alive = false;
+                    warmToastWindow = null;
                     if (resizeSource) GLib.source_remove(resizeSource);
                     self.disconnect(mapped);
                 });
             }}
         >
-            <For each={notifd.as((daemon) => daemon ? [daemon] : [])}>
+            <For each={notifd.as((daemon) => (daemon ? [daemon] : []))}>
                 {(daemon: Notifd.Notifd) => (
                     <NotificationContent
                         notifd={daemon}

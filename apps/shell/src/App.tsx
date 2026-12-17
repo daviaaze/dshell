@@ -5,6 +5,7 @@ import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger, {guard} from '@shade/core/logger';
+import {dumpWindows} from '@shade/core/styleDump';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {setApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
@@ -32,9 +33,23 @@ export class ShadeShell extends Adw.Application {
         GLib.set_prgname(import.meta.name);
         GLib.set_application_name(gettext('Shade Shell'));
         ShellState.get_default().registerCommands(this);
+        // Every icon path change after the theme loaded forces a full reload, so make
+        // them all before the first lookup (GtkApplication startup does one).
+        this.initIcons();
         Screenshot.get_default().registerCommands(this);
         LayoutService.get_default().registerCommands(this);
         Touchpad.get_default().registerCommands(this);
+        if (GLib.getenv('SHADE_PROFILE')) {
+            const dump = Gio.SimpleAction.new('debug-style-dump', GLib.VariantType.new('s'));
+            dump.connect('activate', (_, param) => {
+                const dir = param?.get_string()[0];
+                if (dir)
+                    void dumpWindows(this, dir).catch((e) =>
+                        logger.error('app', 'style dump failed', e)
+                    );
+            });
+            this.add_action(dump);
+        }
         // Connected before boot() can run, so a boot that throws halfway
         // still gets its services disposed on shutdown.
         GObject.signal_connect(this, 'shutdown', () => this.#teardown());
@@ -43,6 +58,10 @@ export class ShadeShell extends Adw.Application {
     private initIcons() {
         const display = Gdk.Display.get_default();
         if (!display) return;
+        // libadwaita registers its bundled icons in adw_init(), which AdwApplication
+        // only runs at startup, after that first lookup has loaded the theme: a third
+        // full load. adw_init() is idempotent, so run it now.
+        Adw.init();
         const iconTheme = Gtk.IconTheme.get_for_display(display);
         const iconDir = GLib.build_filenamev([import.meta.datadir, 'shade-shell', 'icons']);
         if (GLib.file_test(iconDir, GLib.FileTest.IS_DIR)) {
@@ -65,11 +84,9 @@ export class ShadeShell extends Adw.Application {
     /** Mount all widgets. The composition root (boot) handles settings,
      *  services, action wiring, and per-widget mounting with error isolation. */
     private bootstrapUi() {
-        this.initIcons();
         const diagnostics = Diagnostics.get_default();
         ServiceRegistry.get_default().register({name: 'Diagnostics', service: diagnostics, order: 0});
         diagnostics.start();
-
         try {
             this.#rootDisposers = boot(this);
             diagnostics.ready(true);

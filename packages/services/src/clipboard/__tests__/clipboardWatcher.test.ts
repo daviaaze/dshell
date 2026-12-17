@@ -1,7 +1,12 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
-import {startClipboardWatcher, stopClipboardWatcher} from '../clipboardWatcher';
+import {
+    isWatching,
+    startClipboardWatcher,
+    stopClipboardWatcher,
+    suspendClipboardWatcher,
+} from '../clipboardWatcher';
 
 const FAKE_WL_PASTE = `#!/bin/sh
 if [ "$1" = --list-types ]; then printf '%s\\n' "$CLIP_TEST_TYPES"; exit 0; fi
@@ -13,11 +18,17 @@ printf '%s' 'clipboard sample' | "$@"
 
 type Until = 'captured' | 'image' | 'quiet' | 'restarted';
 
+type WatcherFixture = {
+    captured: string[];
+    sleep: (ms: number) => Promise<void>;
+};
+
 /** Startup of the fake wl-paste chain takes tens of ms under load, so wait on state, not a timer. */
 async function capture(
     types: string,
     state: string,
-    until: Until = 'captured'
+    until: Until = 'captured',
+    during?: (fixture: WatcherFixture) => Promise<void>
 ): Promise<{captured: string[]; starts: number}> {
     const directory = GLib.dir_make_tmp('shade-clipboard-watcher-test-XXXXXX');
     const executable = Gio.File.new_for_path(`${directory}/wl-paste`);
@@ -58,6 +69,10 @@ async function capture(
             });
             return promise;
         };
+        if (during) {
+            await during({captured, sleep});
+            return {captured, starts: countStarts()};
+        }
         const deadline = GLib.get_monotonic_time() + 8_000_000;
         const done = () => {
             if (until === 'captured') return captured.length > 0;
@@ -103,6 +118,7 @@ describe('clipboard watcher privacy', () => {
         for (const hint of [
             'x-kde-passwordManagerHint',
             'application/x-kde-passwordManagerHint',
+            'application/x-kde-passwordmanagerhint',
             'application/x-keepassxc-clipboard-secret',
         ]) {
             const result = await capture(`text/plain\n${hint}`, 'data', 'quiet');
@@ -121,6 +137,57 @@ describe('clipboard watcher privacy', () => {
         const result = await capture('text/plain', 'data', 'restarted');
         expect(result.starts).toBeGreaterThan(2);
     });
+
+    it.async(
+        'suspension drops in-flight unmarked payloads until every lease is released',
+        async () => {
+            await capture('text/plain', 'data', 'captured', async ({captured, sleep}) => {
+                const releaseFirst = suspendClipboardWatcher();
+                const releaseSecond = suspendClipboardWatcher();
+                try {
+                    expect(isWatching()).toBe(false);
+                    await sleep(100);
+                    expect(captured).toEqual([]);
+                    releaseFirst();
+                    expect(isWatching()).toBe(false);
+                    releaseSecond();
+                    expect(isWatching()).toBe(true);
+                    const deadline = GLib.get_monotonic_time() + 2_000_000;
+                    while (captured.length === 0 && GLib.get_monotonic_time() < deadline)
+                        await sleep(10);
+                    expect(captured).toContain('text:text/plain:clipboard sample');
+                } finally {
+                    releaseFirst();
+                    releaseSecond();
+                }
+            });
+        }
+    );
+
+    it.async(
+        'stopping or restarting monitoring cannot bypass an outstanding suppression',
+        async () => {
+            await capture('text/plain', 'data', 'captured', async ({captured, sleep}) => {
+                const release = suspendClipboardWatcher();
+                try {
+                    stopClipboardWatcher();
+                    startClipboardWatcher((_type, data) =>
+                        captured.push(new TextDecoder().decode(data))
+                    );
+                    expect(isWatching()).toBe(false);
+                    await sleep(100);
+                    expect(captured).toEqual([]);
+                    stopClipboardWatcher();
+                    release();
+                    await sleep(100);
+                    expect(isWatching()).toBe(false);
+                    expect(captured).toEqual([]);
+                } finally {
+                    release();
+                }
+            });
+        }
+    );
 });
 
 await run(import.meta.url);

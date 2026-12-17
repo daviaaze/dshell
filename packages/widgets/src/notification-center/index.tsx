@@ -16,6 +16,7 @@ import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {bind, computed, createState, effect, onCleanup} from 'gnim';
 import {BAR_EDGE_RESERVE} from '../bar/geometry';
 import {notificationCenterContentHeight} from '../common/notificationModel';
+import {prewarmSurface} from '../common/prewarmSurface';
 import {OPAQUE_SURFACE_CSS, SURFACE_PADDING, SURFACE_SECTION_SPACING} from '../common/surface';
 import {openSettings} from '../settings/settingsOpen';
 import {isHistoryClearDialogOpen, NotificationDndControl, NotificationList} from './list';
@@ -23,6 +24,16 @@ import {isHistoryClearDialogOpen, NotificationDndControl, NotificationList} from
 const WIDTH = 544;
 const MARGIN = 4;
 const {TOP, LEFT, RIGHT} = Astal.WindowAnchor;
+
+/** Set while the center is mounted; lets bootstrap warm its surface before the first open. */
+let warmCenterWindow: ((onSettled: () => void) => () => void) | null = null;
+
+/** Warm the center's layer surface and renderer (see `prewarmSurface`); returns a cancel. */
+export function prewarmNotificationCenter(onSettled: () => void): () => void {
+    if (warmCenterWindow) return warmCenterWindow(onSettled);
+    onSettled();
+    return () => {};
+}
 
 export default () => {
     const state = ShellState.get_default();
@@ -46,6 +57,9 @@ export default () => {
     let refreshSequence = 0;
     let measureSource = 0;
     let alive = true;
+    // True while the surface is warmed by a transparent map; the visibility/unmap handlers then
+    // must not treat it as the user opening or closing the center.
+    let prewarming = false;
     const width = computed(() => {
         const logical = monitorSize()?.width ?? WIDTH + MARGIN * 2;
         const reserve = position() === LEFT || position() === RIGHT ? BAR_EDGE_RESERVE : 0;
@@ -62,16 +76,25 @@ export default () => {
             const innerWidth = Math.max(
                 1,
                 Math.floor(
-                    width() - SURFACE_PADDING * 2 -
-                    padding.left - padding.right - border.left - border.right
+                    width() -
+                        SURFACE_PADDING * 2 -
+                        padding.left -
+                        padding.right -
+                        border.left -
+                        border.right
                 )
             );
             const headerHeight = headerWidget.measure(Gtk.Orientation.VERTICAL, innerWidth)[1];
             if (headerHeight <= 0) return GLib.SOURCE_REMOVE;
             setChrome({
                 headerHeight,
-                surfaceInsets: SURFACE_PADDING * 2 + SURFACE_SECTION_SPACING +
-                    padding.top + padding.bottom + border.top + border.bottom,
+                surfaceInsets:
+                    SURFACE_PADDING * 2 +
+                    SURFACE_SECTION_SPACING +
+                    padding.top +
+                    padding.bottom +
+                    border.top +
+                    border.bottom,
             });
             // Do not map a first frame using the unrooted, zero-height header.
             setMeasured(true);
@@ -112,8 +135,9 @@ export default () => {
             refreshReservations();
         };
         updateGeometry();
-        const signals = (['notify::geometry', 'notify::scale-factor'] as const)
-            .map((signal) => current.connect(signal, updateGeometry));
+        const signals = (['notify::geometry', 'notify::scale-factor'] as const).map((signal) =>
+            current.connect(signal, updateGeometry)
+        );
         onCleanup(() => {
             for (const signal of signals) current.disconnect(signal);
         });
@@ -177,11 +201,13 @@ export default () => {
             />
         </Gtk.Box>
     );
-    const maxHeight = computed(() => notificationCenterContentHeight({
-        monitorHeight: monitorSize()?.height ?? 720,
-        ...reservations(),
-        ...chrome(),
-    }));
+    const maxHeight = computed(() =>
+        notificationCenterContentHeight({
+            monitorHeight: monitorSize()?.height ?? 720,
+            ...reservations(),
+            ...chrome(),
+        })
+    );
     return (
         <Astal.Window
             name="notification-center"
@@ -194,14 +220,26 @@ export default () => {
             margin={MARGIN}
             widthRequest={width}
             monitor={monitor.as((m) => monitorIndexFromHyprland(m))}
+            // GtkWindow clips its content to the rounded border box, forcing rounded-clip shader
+            // variants on first draw. Content is inset SURFACE_PADDING (12px) from the corners, so
+            // the clip never changes a pixel.
+            overflow={Gtk.Overflow.VISIBLE}
             cssClasses={['background']}
             css={OPAQUE_SURFACE_CSS}
             onMap={scheduleMeasure}
             onNotifyVisible={(self) => {
-                if (measured()) state.notificationsOpen = self.visible;
+                if (measured() && !prewarming) state.notificationsOpen = self.visible;
             }}
             ref={(self) => {
                 windowWidget = self;
+                warmCenterWindow = (onSettled) =>
+                    prewarmSurface(self, {
+                        wanted: open,
+                        setPrewarming: (active) => {
+                            prewarming = active;
+                        },
+                        onSettled,
+                    });
                 scheduleMeasure();
                 WindowManager.get_default().setNotificationCenter(self);
                 const keys = Gtk.EventControllerKey.new();
@@ -211,7 +249,9 @@ export default () => {
                     return true;
                 });
                 self.add_controller(keys);
-                self.connect('unmap', () => state.closeNotifications());
+                self.connect('unmap', () => {
+                    if (!prewarming) state.closeNotifications();
+                });
                 self.connect('notify::is-active', () => {
                     const modalChildOpen =
                         isHistoryClearDialogOpen(self) ||
@@ -223,12 +263,13 @@ export default () => {
                                     window.get_transient_for() === self &&
                                     window.modal
                             );
-                    if (self.visible && !self.isActive && !modalChildOpen) {
+                    if (self.visible && !self.isActive && !modalChildOpen && !prewarming) {
                         state.closeNotifications();
                     }
                 });
                 onCleanup(() => {
                     alive = false;
+                    warmCenterWindow = null;
                     if (measureSource) GLib.source_remove(measureSource);
                     self.remove_controller(keys);
                     const manager = WindowManager.get_default();

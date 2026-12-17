@@ -16,6 +16,7 @@ import {
 } from '../quicksettings/network/utils';
 import {confirmForgetNetwork, showConnectionEditor} from './connectionEditor';
 import {showHiddenNetworkDialog} from './hiddenNetworkDialog';
+import {slicedBox} from '../common/lazyBuilder';
 
 const NET_ICON_PREFIX = 16;
 const NET_ICON_SUFFIX = 14;
@@ -688,40 +689,45 @@ export default () => {
         client.disconnect(deviceRemovedSignal);
     });
 
-    return (
-        <>
-            <WifiGroup wifi={wifi} />
-            <AvailableNetworksGroup wifi={wifi} />
-            <Adw.PreferencesGroup
-                title="Redes conhecidas"
-                description="Configurações Wi-Fi guardadas; selecione uma rede para editar."
-                visible={wifi.as((w) => w !== null)}
-            >
-                <For each={knownNetworks}>
-                    {(net: KnownNetwork) => (
-                        <KnownNetworkRow net={net} onChanged={onKnownChanged} />
-                    )}
-                </For>
-                <Adw.ActionRow
-                    title="Nenhuma rede conhecida"
-                    subtitle="As redes salvas aparecerão aqui."
-                    visible={knownNetworks.as((networks) => networks.length === 0)}
-                />
-            </Adw.PreferencesGroup>
-            <WiredGroup wired={wired} />
-            <With value={wifi}>
-                {(w) =>
-                    w ? (
-                        <HotspotGroup
-                            wifi={wifi}
-                            network={network}
-                            client={client}
-                            deviceVersion={deviceVersion}
-                        />
-                    ) : null
-                }
-            </With>
-            <ConnectivityGroup network={network} />
-        </>
+    return slicedBox(
+        [
+            () => <WifiGroup wifi={wifi} />,
+            () => <AvailableNetworksGroup wifi={wifi} />,
+            () => (
+                <Adw.PreferencesGroup
+                    title="Redes conhecidas"
+                    description="Configurações Wi-Fi guardadas; selecione uma rede para editar."
+                    visible={wifi.as((w) => w !== null)}
+                >
+                    <For each={knownNetworks}>
+                        {(net: KnownNetwork) => (
+                            <KnownNetworkRow net={net} onChanged={onKnownChanged} />
+                        )}
+                    </For>
+                    <Adw.ActionRow
+                        title="Nenhuma rede conhecida"
+                        subtitle="As redes salvas aparecerão aqui."
+                        visible={knownNetworks.as((networks) => networks.length === 0)}
+                    />
+                </Adw.PreferencesGroup>
+            ),
+            () => <WiredGroup wired={wired} />,
+            () => (
+                <With value={wifi}>
+                    {(w) =>
+                        w ? (
+                            <HotspotGroup
+                                wifi={wifi}
+                                network={network}
+                                client={client}
+                                deviceVersion={deviceVersion}
+                            />
+                        ) : null
+                    }
+                </With>
+            ),
+            () => <ConnectivityGroup network={network} />,
+        ],
+        'network'
     );
 };

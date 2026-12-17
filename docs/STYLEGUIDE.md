@@ -505,3 +505,31 @@ native variables so it adapts to theme changes:
 | `.opaque` | `.suggested-action` with accent override |
 | `.dim-label` | `.dimmed` |
 | `@theme_bg_color` and other GTK3 `@theme_*` names | `--window-bg-color` and the other variables below (the shell's existing `@window_bg_color` usage is described under "Shell surface contract") |
+
+## Style audit
+
+`nix develop --impure -c python3 scripts/style_audit.py --out /tmp/style-audit`
+boots the shell in the headless harness, opens Quick Settings, notifications,
+launcher, a toast and Settings pages, and saves a screenshot and a
+`debug-style-dump` for each scene. `--from-dir` audits existing dumps offline.
+The report is `style-audit.json`; errors exit 1 (`--strict` also fails on
+warnings). Dumps include rendered content; use a disposable session and check
+the files before sharing them.
+
+- **shadow** (error): blurred card edges in layer-shell surfaces and shadows
+  that extend beyond the window. Native control shadows and intentional
+  viewport clips are not card regressions.
+- **spacing** (warning): CSS padding and margins, widget layout margins, and
+  `GtkBox` spacing off the 4px grid and not a value named in this guide (plus
+  1, 2, 6, 18px). Native controls keep their theme padding.
+- **overflow**: allocation beyond the window (error: clipped) or beyond a
+  non-scrolling parent's border box (warning); visible zero-size widgets
+  (warning). Scrolled, clamped and revealer subtrees, hidden and transparent
+  widgets are skipped.
+- **label** (warning): natural size larger than allocation (truncation risk).
+- **siblings** (warning): sibling `.card`s with the same classes and different
+  padding.
+
+Intentional exceptions go in `scripts/style-audit-allow.json` as
+`{"rule", "window", "path", "message", "note"}` entries (glob patterns; omitted
+keys match anything).

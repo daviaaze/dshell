@@ -1,11 +1,11 @@
 import Astal from 'gi://Astal?version=4.0';
 import Mpris from 'gi://AstalMpris';
-import Gio from 'gi://Gio?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import MediaController from '@shade/services/session/mediaController';
 import {exactQuery} from '@shade/services/state/apps';
 import {bind, effect, For, onCleanup} from 'gnim';
+import {watchScaledImage} from '../../common/scaledImage';
 
 function lengthStr(length: number) {
     const min = Math.floor(length / 60);
@@ -28,13 +28,22 @@ const PlayerApp = ({player}: {player: Mpris.Player}) => (
     </Gtk.Box>
 );
 
+/** Cover art is decoded off the main thread at twice the widget size (`Gtk.Picture file=` decodes at full size). */
+const COVER_ART_DECODE_SIZE = 240;
+
 const CoverArt = ({player}: {player: Mpris.Player}) => {
+    const art = bind(player, 'cover-art');
     return (
         <Gtk.Picture
-            visible={bind(player, 'cover-art').as((c) => !!c)}
-            file={bind(player, 'cover-art').as((path) =>
-                path ? Gio.File.new_for_path(path) : null
-            )}
+            visible={art.as((c) => !!c)}
+            ref={(self) =>
+                watchScaledImage(
+                    art,
+                    COVER_ART_DECODE_SIZE,
+                    (texture) => self.set_paintable(texture),
+                    'media'
+                )
+            }
             css={'border-radius: calc(var(--window-radius) / 2);'}
             contentFit={Gtk.ContentFit.COVER}
             widthRequest={120}

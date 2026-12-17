@@ -3,15 +3,14 @@ import Astal from 'gi://Astal?version=4.0';
 import type AstalApps from 'gi://AstalApps?version=0.1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
 import {getApp} from '@shade/services/appHandle';
 import {bus} from '@shade/services/bus';
-import type {ClipboardEntry} from '@shade/services/clipboard/encryptedStore';
 import {getHyprland} from '@shade/services/hyprland';
-import type {LauncherMode, ListItem} from '@shade/services/search/launcher';
-import {launcherSearch} from '@shade/services/search/launcher';
+import type {LauncherResult} from '@shade/services/search/launcher';
+import {LAUNCHER_RESULT_LIMIT, launcherSearch} from '@shade/services/search/launcher';
 import {barSettings} from '@shade/services/settings/bar.gschema';
-import {fuzzyQuery} from '@shade/services/state/apps';
 import ShellState from '@shade/services/state/shellState';
 import WindowManager from '@shade/services/state/windowManager';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
@@ -19,7 +18,14 @@ import {type Accessor, bind, computed, createState, For, onCleanup} from 'gnim';
 import {BAR_EDGE_RESERVE} from '../bar/geometry';
 import {OPAQUE_SURFACE_CSS, SURFACE_PADDING} from '../common/surface';
 import AppButton, {launchFromLauncher} from './appButton';
-import ClipboardButton from './clipboardButton';
+
+const SLOT_CHUNK = 3;
+
+interface LauncherView extends LauncherResult {
+    query: string;
+}
+
+const EMPTY_VIEW: LauncherView = {query: '', items: [], frecencyHasData: false};
 
 const {TOP, BOTTOM, LEFT, RIGHT} = Astal.WindowAnchor;
 const LAUNCHER_WIDTH = 640;
@@ -45,64 +51,45 @@ interface EntryHolder {
 
 /** Search entry: updates results on type, launches top hit on activate. */
 function SearchEntry({
-    mode,
     list,
     holder,
     updateSearch,
 }: {
-    mode: Accessor<LauncherMode>;
-    list: Accessor<ListItem[]>;
+    list: Accessor<AstalApps.Application[]>;
     holder: EntryHolder;
     updateSearch: (text: string) => void;
 }) {
     return (
         <Gtk.Entry
             hexpand
-            placeholderText={mode.as((m) =>
-                m === 'clipboard'
-                    ? 'Pesquisar no histórico da área de transferência...'
-                    : 'Pesquisar aplicativos · digite > para a área de transferência'
-            )}
+            placeholderText="Pesquisar aplicativos"
             ref={(self) => {
                 holder.current = self;
             }}
             onNotifyText={(self) => updateSearch(self.text)}
             onActivate={(self) => {
                 // Launch the highlighted row: the first ranked result of a non-empty search.
-                const first = mode() === 'apps' && self.text.trim() !== '' ? list()[0] : undefined;
-                if (first) {
-                    launchFromLauncher(first as AstalApps.Application);
-                } else {
-                    WindowManager.get_default().applauncher!.visible = false;
-                }
+                const first = self.text.trim() !== '' ? list()[0] : undefined;
+                if (first) launchFromLauncher(first);
+                else WindowManager.get_default().applauncher!.visible = false;
             }}
         />
     );
 }
 
-/** Context caption above the results — clipboard hint or frecency note. */
+/** Frecency note above the results. */
 function HintLabel({
-    mode,
     list,
     frecencyHasData,
     holder,
 }: {
-    mode: Accessor<LauncherMode>;
-    list: Accessor<ListItem[]>;
+    list: Accessor<AstalApps.Application[]>;
     frecencyHasData: Accessor<boolean>;
     holder: EntryHolder;
 }) {
     return (
         <>
             <Gtk.Label
-                visible={mode.as((m) => m === 'clipboard')}
-                halign={Gtk.Align.START}
-                marginStart={4}
-                cssClasses={['caption']}
-                label="Histórico da área de transferência — digite &gt; para pesquisar"
-            />
-            <Gtk.Label
-                visible={mode.as((m) => m === 'apps')}
                 halign={Gtk.Align.START}
                 marginStart={4}
                 cssClasses={['caption']}
@@ -117,18 +104,35 @@ function HintLabel({
     );
 }
 
-/** Scrollable results — app/clipboard buttons plus the empty state. */
+/** Result rows are built once, a few per idle tick, then reused for every query. */
+function useSlotIndexes(): Accessor<number[]> {
+    const [slots, setSlots] = createState<number[]>([]);
+    let built = 0;
+    const step = () => {
+        const next = Math.min(built + SLOT_CHUNK, LAUNCHER_RESULT_LIMIT);
+        const added: number[] = [];
+        for (; built < next; built++) added.push(built);
+        setSlots((s) => [...s, ...added]);
+        return built < LAUNCHER_RESULT_LIMIT ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+    };
+    const id = GLib.idle_add(GLib.PRIORITY_LOW, step);
+    onCleanup(() => {
+        if (built < LAUNCHER_RESULT_LIMIT) GLib.source_remove(id);
+    });
+    return slots;
+}
+
+/** Scrollable results with reused app rows and an empty state. */
 function ResultsList({
-    mode,
     list,
     query,
     maxContentWidth,
 }: {
-    mode: Accessor<LauncherMode>;
-    list: Accessor<ListItem[]>;
+    list: Accessor<AstalApps.Application[]>;
     query: Accessor<string>;
     maxContentWidth: Accessor<number>;
 }) {
+    const slotIndexes = useSlotIndexes();
     return (
         <Gtk.ScrolledWindow
             hscrollbarPolicy={Gtk.PolicyType.NEVER}
@@ -137,33 +141,19 @@ function ResultsList({
             propagateNaturalWidth={false}
         >
             <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-                <For each={list}>
-                    {(item: ListItem, index) =>
-                        mode() === 'clipboard' ? (
-                            <ClipboardButton item={item as ClipboardEntry} />
-                        ) : (
-                            <AppButton
-                                application={item as AstalApps.Application}
-                                highlighted={computed(() => index() === 0 && query().trim() !== '')}
-                            />
-                        )
-                    }
+                <For each={slotIndexes}>
+                    {(slot: number) => (
+                        <AppButton
+                            application={computed(() => list()[slot])}
+                            highlighted={computed(() => slot === 0 && query().trim() !== '')}
+                        />
+                    )}
                 </For>
                 <Adw.StatusPage
                     visible={list.as((l) => l.length === 0)}
-                    iconName={mode.as((m) =>
-                        m === 'clipboard' ? 'edit-paste-symbolic' : 'system-search-symbolic'
-                    )}
-                    title={mode.as((m) =>
-                        m === 'clipboard'
-                            ? 'Nenhum resultado no histórico da área de transferência'
-                            : 'Nenhum aplicativo encontrado'
-                    )}
-                    description={mode.as((m) =>
-                        m === 'clipboard'
-                            ? 'Copie algo para vê-lo aqui'
-                            : 'Tente outro termo de pesquisa'
-                    )}
+                    iconName="system-search-symbolic"
+                    title="Nenhum aplicativo encontrado"
+                    description="Tente outro termo de pesquisa"
                 />
             </Gtk.Box>
         </Gtk.ScrolledWindow>
@@ -179,18 +169,19 @@ export default () => {
         availableLauncherWidth(focusedMonitor(), barCfg.position(), LEFT, RIGHT)
     );
     const shellState = ShellState.get_default();
-    const [list, setList] = createState<ListItem[]>([]);
-    const [query, setQuery] = createState('');
-    const [mode, setMode] = createState<LauncherMode>('apps');
-    const [frecencyHasData, setFrecencyHasData] = createState(false);
+    const [view, setView] = createState<LauncherView>(EMPTY_VIEW);
+    const list = computed(() => view().items);
+    const query = computed(() => view().query);
+    const frecencyHasData = computed(() => view().frecencyHasData);
     const holder: EntryHolder = {current: null};
+    let lastQuery: string | null = null;
+    let closed = true;
 
+    /** One search → one state write → one UI update. Skips repeats of the same text. */
     const updateSearch = (text: string) => {
-        const result = launcherSearch(text);
-        setQuery(text);
-        setMode(result.mode);
-        setList(result.items);
-        setFrecencyHasData(result.frecencyHasData);
+        if (closed || text === lastQuery) return;
+        lastQuery = text;
+        setView({query: text, ...launcherSearch(text)});
     };
 
     return (
@@ -230,18 +221,22 @@ export default () => {
                 )
                     bus.emit('shell:qs:close');
                 if (self.visible) {
-                    const query = ShellState.get_default().launcherQuery;
-                    if (query && holder.current) {
-                        holder.current.set_text(query);
-                    }
+                    closed = false;
                     holder.current?.grab_focus();
-                    updateSearch(query);
+                    updateSearch(holder.current?.text ?? '');
                 } else {
+                    closed = true;
+                    lastQuery = null;
                     holder.current?.set_text('');
-                    setMode('apps');
+                    setView(EMPTY_VIEW);
                     bus.emit('shell:launcher:close');
                 }
             }}
+            // GtkWindow clips its whole content to the rounded border box by default. The card
+            // is inset SURFACE_PADDING from the corners, so the clip never changes a pixel, but
+            // it makes every op (color, text, texture, border...) compile a rounded-clip shader
+            // variant on the first open (~800 ms cold, ~45 ms warm in the headless harness).
+            overflow={Gtk.Overflow.VISIBLE}
             cssClasses={['background']}
             css={`${OPAQUE_SURFACE_CSS} border-radius: var(--window-radius);`}
             keymode={Astal.Keymode.ON_DEMAND}
@@ -257,19 +252,9 @@ export default () => {
                 spacing={8}
                 cssClasses={['card']}
             >
-                <SearchEntry mode={mode} list={list} holder={holder} updateSearch={updateSearch} />
-                <HintLabel
-                    mode={mode}
-                    list={list}
-                    frecencyHasData={frecencyHasData}
-                    holder={holder}
-                />
-                <ResultsList
-                    mode={mode}
-                    list={list}
-                    query={query}
-                    maxContentWidth={launcherWidth}
-                />
+                <SearchEntry list={list} holder={holder} updateSearch={updateSearch} />
+                <HintLabel list={list} frecencyHasData={frecencyHasData} holder={holder} />
+                <ResultsList list={list} query={query} maxContentWidth={launcherWidth} />
             </Gtk.Box>
         </Astal.Window>
     );

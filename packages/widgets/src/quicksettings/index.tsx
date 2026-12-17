@@ -16,8 +16,9 @@ import {barSettings} from '@shade/services/settings/bar.gschema';
 import ShellState from '@shade/services/state/shellState';
 import WindowManager from '@shade/services/state/windowManager';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
-import {bind, computed, createState, effect, onCleanup} from 'gnim';
+import {bind, computed, createState, effect, type GnimNode, newObject, onCleanup} from 'gnim';
 import {BAR_EDGE_RESERVE} from '../bar/geometry';
+import {createLazyBuilder} from '../common/lazyBuilder';
 import {PowerMenu} from '../common/powerMenu';
 import {
     OPAQUE_SURFACE_CSS,
@@ -257,6 +258,7 @@ export default () => {
     const navigate = (destination: QuickRoute, self: Gtk.Button) => {
         history.push({route: route(), origin: self});
         setNavigationError('');
+        lazy.build(destination);
         setRoute(destination);
     };
     const wifi = WifiQuickButton((self) => navigate('wifi', self));
@@ -268,8 +270,81 @@ export default () => {
         if (route() === 'displays') return;
         history.length = 0;
         setNavigationError('');
+        lazy.build('displays');
         setRoute('displays');
     };
+    // Everything below the first screen is built when first revealed, else in idle slices after the
+    // first open: sub-pages carry device lists, mixers and the display editor, and building them
+    // with the window stalled the first open. Home shows the media card, so it comes first.
+    const shells = new Map<QuickRoute, Gtk.Box>();
+    const shell = (id: QuickRoute) => (self: Gtk.Box) => {
+        shells.set(id, self);
+    };
+    const mountInto = (id: QuickRoute, children: GnimNode) => () => {
+        const box = shells.get(id);
+        if (box) newObject(Gtk.Box, {construct: () => box, children});
+    };
+    const lazy = createLazyBuilder<QuickRoute | 'media'>([
+        ['media', mountInto('home', <Media />)],
+        [
+            'wifi',
+            mountInto(
+                'wifi',
+                <>
+                    {wifi.detail}
+                    <Gtk.Button
+                        label="Configurações de rede"
+                        onClicked={() => openSettings('network')}
+                    />
+                </>
+            ),
+        ],
+        [
+            'bluetooth',
+            mountInto(
+                'bluetooth',
+                <>
+                    {bluetooth.detail}
+                    <Gtk.Button
+                        label="Configurações de Bluetooth"
+                        onClicked={() => openSettings('bluetooth')}
+                    />
+                </>
+            ),
+        ],
+        [
+            'audio',
+            mountInto(
+                'audio',
+                <>
+                    <AudioConfig onOpenMixer={(self) => navigate('mixer', self)} />
+                    <Gtk.Button
+                        label="Configurações de som"
+                        onClicked={() => openSettings('sound')}
+                    />
+                </>
+            ),
+        ],
+        [
+            'microphone',
+            mountInto(
+                'microphone',
+                <>
+                    <MicConfig />
+                    <Gtk.Button
+                        label="Configurações de som"
+                        onClicked={() => openSettings('sound')}
+                    />
+                </>
+            ),
+        ],
+        ['mixer', mountInto('mixer', <AppMixer />)],
+        ['displays', mountInto('displays', <DisplaySection />)],
+        ...other.pages.map((page): [QuickRoute, () => void] => [
+            page.id,
+            mountInto(page.id, page.body),
+        ]),
+    ]);
     const chooserSignal = layouts.connect('mode-chooser-requested', openDisplays);
     const externalPreviewSignal = layouts.connect('external-preview-requested', openDisplays);
     const title = computed(
@@ -326,6 +401,7 @@ export default () => {
                 if (self.visible) {
                     refreshMonitors();
                     scheduleMeasure();
+                    lazy.prebuild();
                 }
                 if (!self.visible) {
                     const leavingDisplays = route() === 'displays';
@@ -444,6 +520,7 @@ export default () => {
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={SURFACE_SECTION_SPACING}
+                            ref={shell('home')}
                         >
                             <TrayBox />
                             <Gtk.Label
@@ -503,81 +580,57 @@ export default () => {
                             </Gtk.Button>
                             <Gtk.Label label="Atalhos" cssClasses={['heading']} xalign={0} />
                             <ReactiveGrid items={other.buttons} columns={gridColumns} />
-                            <Media />
                         </Gtk.Box>
                         <Gtk.Box
                             name="wifi"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            {wifi.detail}
-                            <Gtk.Button
-                                label="Configurações de rede"
-                                onClicked={() => openSettings('network')}
-                            />
-                        </Gtk.Box>
+                            ref={shell('wifi')}
+                        />
                         <Gtk.Box
                             name="bluetooth"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            {bluetooth.detail}
-                            <Gtk.Button
-                                label="Configurações de Bluetooth"
-                                onClicked={() => openSettings('bluetooth')}
-                            />
-                        </Gtk.Box>
+                            ref={shell('bluetooth')}
+                        />
                         <Gtk.Box
                             name="audio"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            <AudioConfig onOpenMixer={(self) => navigate('mixer', self)} />
-                            <Gtk.Button
-                                label="Configurações de som"
-                                onClicked={() => openSettings('sound')}
-                            />
-                        </Gtk.Box>
+                            ref={shell('audio')}
+                        />
                         <Gtk.Box
                             name="microphone"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            <MicConfig />
-                            <Gtk.Button
-                                label="Configurações de som"
-                                onClicked={() => openSettings('sound')}
-                            />
-                        </Gtk.Box>
+                            ref={shell('microphone')}
+                        />
                         <Gtk.Box
                             name="mixer"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            <AppMixer />
-                        </Gtk.Box>
+                            ref={shell('mixer')}
+                        />
                         <Gtk.Box
                             name="displays"
                             slot="named"
                             orientation={Gtk.Orientation.VERTICAL}
                             spacing={12}
-                        >
-                            <DisplaySection />
-                        </Gtk.Box>
+                            ref={shell('displays')}
+                        />
                         {other.pages.map((page) => (
                             <Gtk.Box
                                 name={page.id}
                                 slot="named"
                                 orientation={Gtk.Orientation.VERTICAL}
                                 spacing={12}
-                            >
-                                {page.body}
-                            </Gtk.Box>
+                                ref={shell(page.id)}
+                            />
                         ))}
                     </Gtk.Stack>
                 </Gtk.ScrolledWindow>

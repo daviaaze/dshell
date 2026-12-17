@@ -55,10 +55,6 @@ function newestFirst(notifications: Notifd.Notification[]): Notifd.Notification[
     return [...notifications].sort((a, b) => b.time - a.time);
 }
 
-function appOrder(notifications: Notifd.Notification[]): string[] {
-    return [...new Set(newestFirst(notifications).map((notification) => notification.appName))];
-}
-
 /** Dismiss outside the daemon's signal emission. */
 function dismissAll(notifications: Notifd.Notification[]): void {
     GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -71,8 +67,8 @@ function dismissAll(notifications: Notifd.Notification[]): void {
 function historyTime(unix: number): string {
     const date = GLib.DateTime.new_from_unix_local(unix)!;
     const now = GLib.DateTime.new_now_local()!;
-    const sameDay = date.get_year() === now.get_year() &&
-        date.get_day_of_year() === now.get_day_of_year();
+    const sameDay =
+        date.get_year() === now.get_year() && date.get_day_of_year() === now.get_day_of_year();
     if (sameDay) return date.format('%H:%M') || '';
     return date.format(date.get_year() === now.get_year() ? '%d %b %H:%M' : '%d %b %Y %H:%M') || '';
 }
@@ -91,6 +87,18 @@ const NotificationListContent = ({
 }) => {
     const entries = bind(history, 'history');
     const active = bind(notifd, 'notifications');
+    // Computed once per change and shared by every group/item; per-item sort+filter was O(N²).
+    const sorted = computed(() => newestFirst(active()));
+    const byApp = computed(() => {
+        const groups = new Map<string, Notifd.Notification[]>();
+        for (const n of sorted()) {
+            const list = groups.get(n.appName);
+            if (list) list.push(n);
+            else groups.set(n.appName, [n]);
+        }
+        return groups;
+    });
+    const byId = computed(() => new Map(sorted().map((n) => [n.id, n])));
     const [historyCount, setHistoryCount] = createState(HISTORY_PAGE_SIZE);
 
     const clearHistory = (parent: Gtk.Widget) => {
@@ -184,16 +192,22 @@ const NotificationListContent = ({
                         <Gtk.Button
                             visible={!!entry.body}
                             cssClasses={['flat', 'circular']}
-                            iconName={expanded.as((value) => value ? IconNames.goUp : IconNames.goDown)}
+                            iconName={expanded.as((value) =>
+                                value ? IconNames.goUp : IconNames.goDown
+                            )}
                             tooltipText={expanded.as((value) =>
                                 value ? 'Ocultar mensagem completa' : 'Mostrar mensagem completa'
                             )}
                             onClicked={() => setExpanded(!expanded())}
                             ref={(self) =>
-                                effect(() => accessibleLabel(
-                                    self,
-                                    expanded() ? 'Ocultar mensagem completa' : 'Mostrar mensagem completa'
-                                ))
+                                effect(() =>
+                                    accessibleLabel(
+                                        self,
+                                        expanded()
+                                            ? 'Ocultar mensagem completa'
+                                            : 'Mostrar mensagem completa'
+                                    )
+                                )
                             }
                         />
                         <Gtk.Button
@@ -225,7 +239,7 @@ const NotificationListContent = ({
                         label={escapeNotificationMarkup(entry.body || '')}
                         wrap
                         wrapMode={Pango.WrapMode.WORD_CHAR}
-                        lines={expanded.as((value) => value ? -1 : 3)}
+                        lines={expanded.as((value) => (value ? -1 : 3))}
                         ellipsize={expanded.as((value) =>
                             value ? Pango.EllipsizeMode.NONE : Pango.EllipsizeMode.END
                         )}
@@ -261,8 +275,8 @@ const NotificationListContent = ({
             <Gtk.Label
                 visible={computed(() => entries().length > historyCount())}
                 cssClasses={['caption', 'dimmed']}
-                label={computed(() =>
-                    `Mostrando ${historyCount()} de ${entries().length} notificações`
+                label={computed(
+                    () => `Mostrando ${historyCount()} de ${entries().length} notificações`
                 )}
                 halign={Gtk.Align.CENTER}
             />
@@ -278,16 +292,16 @@ const NotificationListContent = ({
 
     const NotificationGroup = ({appName}: {appName: string}) => {
         const [expanded, setExpanded] = createState(false);
-        const notifications = active.as((items) =>
-            newestFirst(items.filter((notification) => notification.appName === appName))
+        const notifications = computed(() => byApp().get(appName) ?? []);
+        const first = notifications.as((items) =>
+            items.slice(0, 1).map((notification) => notification.id)
         );
-        const first = notifications.as((items) => items.slice(0, 1).map((notification) => notification.id));
-        const rest = notifications.as((items) => items.slice(1).map((notification) => notification.id));
+        const rest = notifications.as((items) =>
+            items.slice(1).map((notification) => notification.id)
+        );
         const Item = ({id}: {id: number}) => {
-            const initial = notifications().find((notification) => notification.id === id)!;
-            const notification = computed(
-                () => notifications().find((item) => item.id === id) ?? initial
-            );
+            const initial = byId().get(id)!;
+            const notification = computed(() => byId().get(id) ?? initial);
             return (
                 <Notification
                     notification={notification}
@@ -306,8 +320,8 @@ const NotificationListContent = ({
                 <Gtk.Box spacing={8}>
                     <Gtk.Image
                         pixelSize={16}
-                        iconName={notifications.as((items) =>
-                            items[0]?.appIcon || IconNames.dialogInformation
+                        iconName={notifications.as(
+                            (items) => items[0]?.appIcon || IconNames.dialogInformation
                         )}
                     />
                     <Gtk.Label
@@ -327,16 +341,20 @@ const NotificationListContent = ({
                         visible={notifications.as((items) => items.length > 1)}
                         active={expanded}
                         cssClasses={['flat', 'circular']}
-                        iconName={expanded.as((value) => value ? IconNames.goUp : IconNames.goDown)}
+                        iconName={expanded.as((value) =>
+                            value ? IconNames.goUp : IconNames.goDown
+                        )}
                         tooltipText={expanded.as((value) =>
                             value ? 'Recolher notificações' : 'Mostrar mais notificações'
                         )}
                         onClicked={() => setExpanded(!expanded())}
                         ref={(self) =>
-                            effect(() => accessibleLabel(
-                                self,
-                                `${expanded() ? 'Recolher' : 'Mostrar'} notificações de ${appName || 'aplicativo'}`
-                            ))
+                            effect(() =>
+                                accessibleLabel(
+                                    self,
+                                    `${expanded() ? 'Recolher' : 'Mostrar'} notificações de ${appName || 'aplicativo'}`
+                                )
+                            )
                         }
                     />
                     <Gtk.Button
@@ -348,14 +366,10 @@ const NotificationListContent = ({
                         ref={(self) => accessibleLabel(self, 'Dispensar este grupo')}
                     />
                 </Gtk.Box>
-                <For each={first}>
-                    {(id: number) => <Item id={id} />}
-                </For>
+                <For each={first}>{(id: number) => <Item id={id} />}</For>
                 <Gtk.Revealer revealChild={expanded}>
                     <Gtk.Box spacing={8} orientation={Gtk.Orientation.VERTICAL}>
-                        <For each={rest}>
-                            {(id: number) => <Item id={id} />}
-                        </For>
+                        <For each={rest}>{(id: number) => <Item id={id} />}</For>
                     </Gtk.Box>
                 </Gtk.Revealer>
             </Gtk.Box>
@@ -369,7 +383,7 @@ const NotificationListContent = ({
             spacing={12}
         >
             <Gtk.Label label="Ativas" cssClasses={['heading']} xalign={0} />
-            <For each={active.as(appOrder)}>
+            <For each={computed(() => [...byApp().keys()])}>
                 {(appName: string) => <NotificationGroup appName={appName} />}
             </For>
             <Adw.StatusPage
@@ -425,7 +439,7 @@ export const NotificationList = () => {
                     label="Verifique o serviço de notificações da sessão. Outro aplicativo pode estar gerenciando os avisos."
                 />
             </Gtk.Box>
-            <For each={notifd.as((daemon) => daemon ? [daemon] : [])}>
+            <For each={notifd.as((daemon) => (daemon ? [daemon] : []))}>
                 {(daemon: Notifd.Notifd) => (
                     <NotificationListContent
                         notifd={daemon}

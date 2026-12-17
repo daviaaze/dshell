@@ -1,0 +1,28 @@
+{
+  "boot": {
+    "mount_critical_ms": 266.7,
+    "stall_count": 4,
+    "stall_worst_ms": 333,
+    "stall_total_ms": 807
+  },
+  "idle": {
+    "cpu_percent": 1.7000000000000002,
+    "rss_mib": 205,
+    "stall_count": 0
+  },
+  "settings_open": {
+    "stall_count": 7,
+    "stall_worst_ms": 231,
+    "stall_total_ms": 646
+  },
+  "quicksettings_open": {
+    "stall_count": 2,
+    "stall_worst_ms": 137,
+    "stall_total_ms": 188
+  },
+  "all": {
+    "toolkit_warnings": 0,
+    "css_deprecations": 1570,
+    "render_fallbacks": 0
+  }
+}
