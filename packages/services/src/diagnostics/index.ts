@@ -10,8 +10,7 @@ import {
     parseProcStatCpuTicks,
     parseProcStatus,
     planWrite,
-    rotatedName,
-    rotationMoves,
+    runRotation,
 } from './logic';
 
 const MAX_BYTES = 1024 * 1024;
@@ -166,7 +165,7 @@ export class Diagnostics {
             return;
         }
         const report = this.#stall.observe(now);
-        if (report) this.#emit('stall', report);
+        if (report) this.#emit('stall', {...report});
     }
 
     #sample(): void {
@@ -203,55 +202,91 @@ export class Diagnostics {
         if (this.#writing || this.#disabled || !this.#path || !this.#queue.length) return;
         const plan = planWrite(this.#queue, this.#bytes, MAX_BYTES);
         if (!plan) return;
-        if (plan.rotate) this.#rotate();
         this.#writing = true;
+        if (!plan.rotate) {
+            this.#append(plan.text);
+            return;
+        }
+        void this.#rotate().then(ok => {
+            if (!ok) {
+                // Never append to a full log: keep the batch (bounded) and stop diagnostics.
+                this.#requeue(plan.text);
+                this.#writing = false;
+                this.#disable();
+                return;
+            }
+            this.#bytes = 0;
+            this.#append(plan.text);
+        });
+    }
+
+    #append(text: string): void {
         const file = Gio.File.new_for_path(this.#path);
         file.append_to_async(Gio.FileCreateFlags.PRIVATE, GLib.PRIORITY_DEFAULT, null, (_, result) => {
             let stream: Gio.OutputStream;
             try {
                 stream = file.append_to_finish(result);
             } catch {
-                this.#requeue(plan.text);
+                this.#requeue(text);
                 this.#writing = false;
                 this.#disable();
                 return;
             }
-            const buffer = new TextEncoder().encode(plan.text);
+            const buffer = new TextEncoder().encode(text);
             const writeRemaining = (offset: number) => {
                 const bytes = GLib.Bytes.new(buffer.subarray(offset));
-                stream.write_bytes_async(bytes, GLib.PRIORITY_DEFAULT, null, (out, writeResult) => {
+                stream.write_bytes_async(bytes, GLib.PRIORITY_DEFAULT, null, (_, writeResult) => {
                     try {
-                        const written = out.write_bytes_finish(writeResult);
+                        const written = stream.write_bytes_finish(writeResult);
                         if (written <= 0) throw new Error('diagnostic write made no progress');
                         if (offset + written < buffer.byteLength) {
                             writeRemaining(offset + written);
                             return;
                         }
-                        stream.close(null);
                         this.#bytes += buffer.byteLength;
                     } catch {
                         this.#disable();
                     }
-                    this.#writing = false;
-                    this.#flush();
+                    stream.close_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
+                        try {
+                            stream.close_finish(result);
+                        } catch {
+                            this.#disable();
+                        }
+                        this.#writing = false;
+                        this.#flush();
+                    });
                 });
             };
             writeRemaining(0);
         });
     }
 
-    #rotate(): void {
-        for (const move of rotationMoves(RETAIN)) {
-            const from = Gio.File.new_for_path(rotatedName(this.#path, move.from));
-            const to = Gio.File.new_for_path(rotatedName(this.#path, move.to));
+    /** Async rotation; resolves false if any step fails (missing sources are fine). */
+    async #rotate(): Promise<boolean> {
+        return runRotation(this.#path, RETAIN, (fromPath, toPath) => {
+            const {promise, resolve} = Promise.withResolvers<boolean>();
+            const from = Gio.File.new_for_path(fromPath);
             try {
-                if (to.query_exists(null)) to.delete(null);
-                if (from.query_exists(null)) from.move(to, Gio.FileCopyFlags.NONE, null, null);
+                from.move_async(
+                    Gio.File.new_for_path(toPath),
+                    Gio.FileCopyFlags.OVERWRITE,
+                    GLib.PRIORITY_DEFAULT,
+                    null,
+                    null,
+                    (_, result) => {
+                        try {
+                            resolve(from.move_finish(result));
+                        } catch (e) {
+                            resolve(e instanceof GLib.Error && e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND));
+                        }
+                    }
+                );
             } catch {
-                // Keep logging best-effort; a failed rename must not block the shell.
+                resolve(false);
             }
-        }
-        this.#bytes = 0;
+            return promise;
+        });
     }
 
     #requeue(text: string): void {

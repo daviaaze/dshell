@@ -9,6 +9,7 @@ import {
     parseProcStatus,
     planWrite,
     rotationMoves,
+    runRotation,
 } from '../diagnostics/logic';
 import {describe, expect, it, run} from './test-runner';
 
@@ -62,6 +63,19 @@ describe('Diagnostics pure logic', () => {
         expect(queue.peek()?.text).toBe('c\n');
         expect(planWrite(queue, 3, 3)).toEqual({rotate: true, text: 'c\n', bytes: 2, lines: 1});
         expect(rotationMoves(3)).toEqual([{from: 1, to: 2}, {from: 0, to: 1}]);
+    });
+
+    it.async('stops rotation at the first failed move so the caller never appends to a full log', async () => {
+        const calls: string[] = [];
+        const ok = await runRotation('/l/e.jsonl', 3, async (from, to) => {
+            calls.push(`${from}>${to}`);
+            return false;
+        });
+        expect(ok).toBe(false);
+        expect(calls).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2']);
+        const all: string[] = [];
+        expect(await runRotation('/l/e.jsonl', 3, async (f, t) => (all.push(`${f}>${t}`), true))).toBe(true);
+        expect(all).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2', '/l/e.jsonl>/l/e.jsonl.1']);
     });
 
     it('allow-lists diagnostic fields and excludes app/source/title/url content', () => {

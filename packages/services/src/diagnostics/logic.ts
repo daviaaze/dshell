@@ -269,6 +269,18 @@ export function rotatedName(base: string, index: number): string {
     return index === 0 ? base : `${base}.${index}`;
 }
 
+/** Runs one rotation via `move`; stops and returns false at the first failed step. */
+export async function runRotation(
+    base: string,
+    retain: number,
+    move: (fromPath: string, toPath: string) => Promise<boolean>
+): Promise<boolean> {
+    for (const m of rotationMoves(retain)) {
+        if (!(await move(rotatedName(base, m.from), rotatedName(base, m.to)))) return false;
+    }
+    return true;
+}
+
 // ── Records and privacy allow-list ───────────────────────────────────────────
 
 type FieldKind = 'number' | 'boolean' | readonly string[];
