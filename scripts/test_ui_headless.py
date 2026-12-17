@@ -193,6 +193,20 @@ class DriverTests(unittest.TestCase):
                     capture = session.capture_panel("launcher", "shade-launcher", baseline)
                 self.assertEqual(capture["assertions"]["drawn_pixels"], expected)
 
+    def test_private_launcher_must_be_absent_from_the_capture(self):
+        size = 32
+        baseline = ui.PNG(size, size, 3, bytes(size * size * 3))
+        layers = {"TEST-1": {"levels": {"2": [{"namespace": "shade-launcher", "x": 0, "y": 0, "w": size, "h": size}]}}}
+        leaked = ui.PNG(size, size, 3, bytes([240] * (size * size * 3)))
+        for image, expected in ((baseline, True), (leaked, False)):
+            with self.subTest(excluded=expected):
+                session = Session(Path("/tmp/shu-test/0"), Path("/tmp/output"), (size, size), 1, threading.Event())
+                session.monitor = {"width": size, "height": size, "scale": 1}
+                with patch.object(session, "layers", return_value=layers), patch.object(session, "capture", return_value=("capture.png", image)), patch.object(session.cancel, "wait"), patch("session.time.monotonic", side_effect=[0, 1, 9]):
+                    capture = session.capture_panel("launcher", "shade-launcher", baseline, private=True)
+                self.assertEqual(capture["assertions"]["excluded_from_capture"], expected)
+                self.assertNotIn("drawn_pixels", capture["assertions"])
+
     def test_baseline_settles_thumbnails_then_decodes_one_full_frame(self):
         session = Session(Path("/tmp/shu-test/0"), Path("/tmp/output"), (1280, 720), 1.5, threading.Event())
         session.monitor = {"reserved": [52, 0, 0, 0]}

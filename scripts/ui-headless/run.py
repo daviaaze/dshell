@@ -69,15 +69,13 @@ def run_scene(session, name, scene):
                 tree = session.wait(has_text, f"AT-SPI entry text {value!r}", timeout=5)
                 result["typed_text_verified"] = value
             elif operation == "shot":
-                capture = session.capture_panel(value, scene["namespace"], baseline)
+                capture = session.capture_panel(value, scene["namespace"], baseline,
+                                                private=scene.get("private_capture", False))
                 result["captures"].append(capture)
                 write_json(session.output / f"{value}.layers.json", capture["layers"])
                 if not all(capture["assertions"].values()):
                     result["status"] = "fail"
                     result["error"] = "failed assertions: " + ", ".join(key for key, passed in capture["assertions"].items() if not passed)
-                    failed = {key for key, passed in capture["assertions"].items() if not passed}
-                    if failed <= {"drawn_pixels", "region_not_uniform"} and scene.get("known_limitation"):
-                        result["known_limitation"] = scene["known_limitation"]
                 if not (session.output / f"{name}.a11y.json").exists():
                     try:
                         write_json(session.output / f"{name}.a11y.json", session.accessibility_snapshot())

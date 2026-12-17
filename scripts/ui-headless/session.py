@@ -373,7 +373,9 @@ bash scripts/dev.sh
             self.cancel.wait(.15)
         raise TimeoutError("wallpaper/background did not settle before opening the panel")
 
-    def capture_panel(self, name, namespace, baseline):
+    def capture_panel(self, name, namespace, baseline, private=False):
+        """`private` layers are omitted from every capture by the patched compositor
+        (nix/patches/hyprland-clean-capture.patch), so their region must stay unchanged."""
         end, last = time.monotonic() + 7, None
         while time.monotonic() < end:
             self.check_deadline()
@@ -385,10 +387,15 @@ bash scripts/dev.sh
             changed, region = 0, None
             if layer:
                 region = layer_region(layer, self.monitor)
-                assertions["region_not_uniform"] = image.region_nonuniform(region)
                 changed = image.changed_pixels(baseline, region, tolerance=3)
-                # Nonuniform wallpaper alone is not proof that a layer painted.
-                assertions["drawn_pixels"] = changed >= region[2] * region[3] * .8
+                if private:
+                    assertions["excluded_from_capture"] = changed == 0
+                else:
+                    assertions["region_not_uniform"] = image.region_nonuniform(region)
+                    # Nonuniform wallpaper alone is not proof that a layer painted.
+                    assertions["drawn_pixels"] = changed >= region[2] * region[3] * .8
+            elif private:
+                assertions["excluded_from_capture"] = False
             else:
                 assertions.update(region_not_uniform=False, drawn_pixels=False)
             last = {"path": str(path), "layer": layer, "layers": data, "assertions": assertions,

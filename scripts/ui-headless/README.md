@@ -162,33 +162,15 @@ The tests are offline and never start a compositor, contact D-Bus, grab input or
 modify the user's environment. Native compositor proof is a separate explicit
 runner invocation.
 
-## Known launcher capture limitation
+## Private launcher capture
 
-The user's real-session launcher is reported working. In these headless
-sessions it maps with positive geometry and alpha 1, accepts a typed query,
-and exports that exact query over AT-SPI, but contributes no pixels to grim.
-The launcher scenes therefore remain **failures**, with `known_limitation`
-metadata when only painting assertions fail. They are never silently passed.
-Quick Settings and notifications retain all normal strict checks.
-
-The investigation distinguished the client from the compositor:
-
-- A GTK WidgetPaintable snapshot contains the complete launcher.
-- With `GSK_RENDERER=cairo GDK_DISABLE=dmabuf`, WAYLAND_DEBUG shows a
-  `wl_shm_pool.create_buffer` of 648×1072, stride 2592, format 0
-  (8-bit ARGB8888), followed by attach, damage and commit.
-- Reading that client's actual `memfd:gdk-wayland` mapping also contains the
-  drawn launcher: 685,821 of 694,656 pixels had alpha 255. The compositor's
-  grim capture still contained only wallpaper/bar.
-- Native Vulkan, OpenGL, Cairo and Cairo with dmabuf disabled were tried.
-  The native AR24→AB4H switch alone is therefore **not** an explanation.
-  The traced private compositor log did not show a corresponding EGL/buffer
-  import failure. Minimal full-height Astal layers paint in the same backend.
-
-The unresolved boundary is downstream of the client's drawn buffer on this
-headless path. No speculative launcher CSS, alignment, sizing or margin
-changes were retained. The window's existing opaque-surface contract is intact.
-Captures do not establish that the real desktop is affected.
+The patched Hyprland (`nix/patches/hyprland-clean-capture.patch`) omits the
+`shade-launcher` and `shade-recording-boundary` layers from every capture,
+because the launcher owns clipboard history. grim therefore never shows the
+launcher, in headless or real sessions. Scenes with `"private_capture": true`
+replace the painting checks with `excluded_from_capture`: the layer's region
+must equal the pre-open baseline. Mapping, geometry and the AT-SPI query text
+are still asserted, so a launcher that fails to open or accept input fails.
 
 The input driver keeps a virtual keyboard (`wtype`) and a virtual pointer
 (`wlpointer.py`) alive for the session, so the otherwise device-free Wayland
