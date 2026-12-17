@@ -19,7 +19,7 @@ const dismissAnd =
 function ScreenshotSection({ss}: {ss: Screenshot}) {
     return (
         <>
-            <Gtk.Label label="Captura de tela" halign={Gtk.Align.START} cssClasses={['title-4']} />
+            <Gtk.Label label="Captura de tela" halign={Gtk.Align.START} cssClasses={['heading']} />
             <LinkedBox>
                 <Gtk.Button onClicked={() => ss.screenshot(true)}>
                     <Adw.ButtonContent iconName="camera-photo-symbolic" label="Tela cheia" />
@@ -36,7 +36,7 @@ function ScreenshotSection({ss}: {ss: Screenshot}) {
 function RecordingSection({ss}: {ss: Screenshot}) {
     return (
         <>
-            <Gtk.Label label="Gravação" halign={Gtk.Align.START} cssClasses={['title-4']} />
+            <Gtk.Label label="Gravação" halign={Gtk.Align.START} cssClasses={['heading']} />
             <LinkedBox>
                 <Gtk.Button onClicked={() => ss.toggleRecording()}>
                     <Adw.ButtonContent iconName="camera-video-symbolic" label="Tela cheia" />

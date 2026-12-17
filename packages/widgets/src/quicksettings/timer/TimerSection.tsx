@@ -61,8 +61,7 @@ export const TimerSection = () => {
             >
                 <Gtk.Label
                     label={remaining.as((r) => fmtRemaining(r))}
-                    css={'font-size: 24px; font-weight: bold;'}
-                    cssClasses={['numeric']}
+                    cssClasses={['title-1', 'numeric']}
                     halign={Gtk.Align.CENTER}
                 />
                 <Gtk.Label
