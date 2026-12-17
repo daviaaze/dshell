@@ -15,6 +15,12 @@ and not a browser or a mock shell. It needs this machine's `/dev/dri/card1`,
 working user/mount namespaces, and the devshell dependencies already available.
 It does not install a NixOS generation or build a shell package.
 
+Use `--gtk-debug css:geometry:accessibility --diagnostics` for an instrumented
+run. Inspect `shell.log` and each worker's `diagnostics` in `report.json`.
+The run fails without a successful bootstrap and a valid RSS sample. The maximum
+is over samples, not an OS high-water mark. Run timings separately without GTK
+debug output. Keep screenshots and accessibility snapshots private.
+
 ## Safety and lifetime
 
 - Each worker uses `unshare -Urm` and **mounts tmpfs over `/dev/input` before

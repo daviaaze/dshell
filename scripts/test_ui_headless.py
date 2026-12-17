@@ -130,6 +130,23 @@ class CoreTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_diagnostics_require_valid_evidence_and_exclude_content(self):
+        from run import diagnostic_summary
+
+        ready = {"type": "ready", "ok": True, "startupMs": 123}
+        sample = {"type": "sample", "rssKb": 400, "title": "private"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.jsonl"
+            for records in ([], [ready], [sample], [sample, dict(ready, ok=False)],
+                            [ready, sample, ready], [ready, dict(sample, rssKb=None)]):
+                path.write_text("".join(json.dumps(record) + "\n" for record in records))
+                with self.assertRaises(ValueError):
+                    diagnostic_summary(path)
+            path.write_text("\n".join(map(json.dumps, [sample, ready, dict(sample, rssKb=300)])))
+            self.assertEqual(diagnostic_summary(path), {
+                "startup_ms": 123, "samples": 2, "max_sampled_rss_kb": 400,
+            })
+
     def test_session_environment_never_retargets_parent(self):
         import os
         original = os.environ.copy()

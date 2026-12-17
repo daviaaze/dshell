@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -104,6 +105,35 @@ def run_scene(session, name, scene):
     return result
 
 
+def diagnostic_summary(path):
+    """Keep only numeric evidence from this disposable session, never raw records."""
+    startup_ms = None
+    samples = 0
+    max_rss = 0
+    with path.open() as stream:
+        for line in stream:
+            record = json.loads(line)
+            if not isinstance(record, dict):
+                raise ValueError("invalid diagnostic record")
+            kind = record.get("type")
+            if kind not in ("sample", "ready"):
+                continue
+            key = "startupMs" if kind == "ready" else "rssKb"
+            value = record.get(key)
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"missing or invalid {key}")
+            if kind == "ready":
+                if record.get("ok") is not True or startup_ms is not None:
+                    raise ValueError("shell bootstrap failed or restarted")
+                startup_ms = value
+            else:
+                samples += 1
+                max_rss = max(max_rss, value)
+    if startup_ms is None or not max_rss:
+        raise ValueError("incomplete diagnostics: expected successful ready and RSS sample")
+    return {"startup_ms": startup_ms, "samples": samples, "max_sampled_rss_kb": max_rss}
+
+
 def run_worker(index, root, output, size, scale, scenes, args, cancel):
     label = f"{size[0]}x{size[1]}@{scale:g}"
     destination = output / label
@@ -116,6 +146,11 @@ def run_worker(index, root, output, size, scale, scenes, args, cancel):
         return result
     session = Session(root / str(index), destination, size, scale, cancel,
                       args.session_timeout, args.ready_timeout, args.wayland_debug)
+    if args.diagnostics:
+        session.env["SHADE_DIAGNOSTICS"] = "1"
+    if args.gtk_debug:
+        session.env["GTK_DEBUG"] = args.gtk_debug
+        result["gtk_debug"] = args.gtk_debug
     print(f"START {label}", flush=True)
     try:
         session.start(REPO)
@@ -130,6 +165,10 @@ def run_worker(index, root, output, size, scale, scenes, args, cancel):
             scene_result = run_scene(session, name, scene)
             result["scenes"].append(scene_result)
             print(f"{scene_result['status'].upper()} {label} {name}" + (f": {scene_result['error']}" if scene_result.get("error") else ""), flush=True)
+        if args.diagnostics:
+            result["diagnostics"] = diagnostic_summary(
+                session.root / "state" / "shade-shell" / "diagnostics" / "events.jsonl"
+            )
         result["status"] = "pass" if all(scene["status"] == "pass" for scene in result["scenes"]) else "fail"
     except (OSError, RuntimeError, ValueError, SyntaxError, TypeError, subprocess.SubprocessError) as error:
         result["error"] = str(error)
@@ -159,6 +198,8 @@ def parser():
     command.add_argument("--ready-timeout", type=float, default=90)
     command.add_argument("--session-timeout", type=float, default=165, help="hard per-session safety deadline, at most 170 seconds")
     command.add_argument("--wayland-debug", action="store_true", help="record Wayland buffer/configure traffic in shell.log")
+    command.add_argument("--gtk-debug", help="GTK_DEBUG flags for the private session only")
+    command.add_argument("--diagnostics", action="store_true", help="require UI readiness and process RSS in the worker report")
     return command
 
 
