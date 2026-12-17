@@ -104,6 +104,10 @@ export class ScreencastGraph {
             const item = raw as Entry;
             const id = Number(item.id);
             if (!Number.isFinite(id)) continue;
+            if (item.info === null) {
+                this.#remove(id);
+                continue;
+            }
             const map = this.#mapForType(item.type);
             if (map) this.#applyEntry(map, item, id);
         }
@@ -122,26 +126,31 @@ export class ScreencastGraph {
         }
     }
 
-    #applyEntry(map: Map<number, Entry>, item: Entry, id: number) {
-        if (item.info === null) {
-            map.delete(id);
-            return;
+    /** PipeWire global ids are unique across types; removals carry no type. */
+    #remove(id: number) {
+        if (this.#nodes.delete(id)) this.#dropLinksOf(id);
+        this.#links.delete(id);
+        this.#clients.delete(id);
+    }
+
+    #dropLinksOf(nodeId: number) {
+        for (const [linkId, link] of this.#links) {
+            const props = link.info?.props ?? {};
+            if (
+                Number(props['link.input.node']) === nodeId ||
+                Number(props['link.output.node']) === nodeId
+            )
+                this.#links.delete(linkId);
         }
+    }
+
+    #applyEntry(map: Map<number, Entry>, item: Entry, id: number) {
         const old = map.get(id);
         const oldSerial = Number(old?.info?.props?.['object.serial']);
         const newSerial = Number(item.info?.props?.['object.serial']);
         const recycled =
             Number.isFinite(newSerial) && Number.isFinite(oldSerial) && oldSerial !== newSerial;
-        if (recycled && item.type === 'PipeWire:Interface:Node') {
-            for (const [linkId, link] of this.#links) {
-                const props = link.info?.props ?? {};
-                if (
-                    Number(props['link.input.node']) === id ||
-                    Number(props['link.output.node']) === id
-                )
-                    this.#links.delete(linkId);
-            }
-        }
+        if (recycled && item.type === 'PipeWire:Interface:Node') this.#dropLinksOf(id);
         map.set(id, {
             id,
             type: item.type,
