@@ -1,12 +1,13 @@
-import Diagnostics from '../diagnostics';
+import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
-import GLib from 'gi://GLib?version=2.0';
 import {Object as GObject, property, register} from 'gnim/gobject';
+import Diagnostics from '../diagnostics';
 
 const RESTART_BASE_MS = 1000;
 const RESTART_MAX_MS = 30000;
+
 import {JsonArrayFramer, ScreencastGraph, type ScreencastNode} from './screencastGraph';
 export type ScreencastSource = ScreencastNode;
 export {classifyScreencastNode} from './screencastGraph';

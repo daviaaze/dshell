@@ -47,12 +47,18 @@ describe('ScreencastGraph', () => {
     it('removes only the ended stream on repeated typeless PipeWire removals', () => {
         const graph = new ScreencastGraph();
         graph.apply([node(1), node(2)]);
-        graph.apply([{id: 1, info: null}, {id: 1, info: null}]);
+        graph.apply([
+            {id: 1, info: null},
+            {id: 1, info: null},
+        ]);
         expect(graph.sources.length).toBe(1);
         expect(graph.sources[0]?.id).toBe(2);
         graph.apply([node(1, {'object.serial': 20})]);
         expect(graph.sources.length).toBe(2);
-        graph.apply([{id: 1, info: null}, {id: 2, info: null}]);
+        graph.apply([
+            {id: 1, info: null},
+            {id: 2, info: null},
+        ]);
         expect(graph.sources.length).toBe(0);
     });
 
@@ -89,7 +95,9 @@ describe('ScreencastGraph', () => {
         expect(graph.sources[0]?.appName).toBe('Example');
         graph.apply([{id: 7, info: null}]);
         expect(graph.sources[0]?.appId).toBe(undefined);
-        graph.apply([{id: 7, type: 'PipeWire:Interface:Client', info: {props: {'application.name': 'New'}}}]);
+        graph.apply([
+            {id: 7, type: 'PipeWire:Interface:Client', info: {props: {'application.name': 'New'}}},
+        ]);
         expect(graph.sources[0]?.appName).toBe('New');
         graph.apply([{id: 2, info: null}]);
         graph.apply([node(2, {'client.id': 7, 'media.name': 'Other', 'object.serial': 22})]);

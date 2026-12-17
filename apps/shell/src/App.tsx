@@ -5,15 +5,15 @@ import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger, {guard} from '@shade/core/logger';
-import {dumpWindows} from '@shade/core/styleDump';
 import ServiceRegistry from '@shade/core/serviceRegistry';
+import {dumpWindows} from '@shade/core/styleDump';
 import {setApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
+import Diagnostics from '@shade/services/diagnostics';
 import LayoutService from '@shade/services/display/layouts';
 import Touchpad from '@shade/services/input/touchpad';
 import {requestHandler} from '@shade/services/state/requestHandler';
 import ShellState from '@shade/services/state/shellState';
-import Diagnostics from '@shade/services/diagnostics';
 import {boot} from '@shade/widgets/index';
 import {gettext} from 'gettext';
 import {register} from 'gnim/gobject';
@@ -85,7 +85,11 @@ export class ShadeShell extends Adw.Application {
      *  services, action wiring, and per-widget mounting with error isolation. */
     private bootstrapUi() {
         const diagnostics = Diagnostics.get_default();
-        ServiceRegistry.get_default().register({name: 'Diagnostics', service: diagnostics, order: 0});
+        ServiceRegistry.get_default().register({
+            name: 'Diagnostics',
+            service: diagnostics,
+            order: 0,
+        });
         diagnostics.start();
         try {
             this.#rootDisposers = boot(this);

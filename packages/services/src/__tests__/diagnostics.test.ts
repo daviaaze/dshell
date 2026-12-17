@@ -1,8 +1,7 @@
 import {
-    LineQueue,
-    StallDetector,
     buildRecord,
     cpuPercent,
+    LineQueue,
     lagMs,
     parseMemInfo,
     parseProcStatCpuTicks,
@@ -10,6 +9,7 @@ import {
     planWrite,
     rotationMoves,
     runRotation,
+    StallDetector,
 } from '../diagnostics/logic';
 import {describe, expect, it, run} from './test-runner';
 
@@ -27,7 +27,9 @@ describe('Diagnostics pure logic', () => {
             swapFreeKb: 3,
         });
         // Fields after the final ')' start with state; utime/stime are indices 11/12.
-        expect(parseProcStatCpuTicks('9 (name with ) brace) S 1 2 3 4 5 6 7 8 9 10 11 12 13')).toBe(23);
+        expect(parseProcStatCpuTicks('9 (name with ) brace) S 1 2 3 4 5 6 7 8 9 10 11 12 13')).toBe(
+            23
+        );
         expect(parseProcStatCpuTicks('bad')).toBe(null);
     });
 
@@ -40,7 +42,11 @@ describe('Diagnostics pure logic', () => {
     });
 
     it('detects and rate-limits stalls while retaining window counts', () => {
-        const detector = new StallDetector({intervalMs: 1000, thresholdMs: 500, minReportGapMs: 10_000});
+        const detector = new StallDetector({
+            intervalMs: 1000,
+            thresholdMs: 500,
+            minReportGapMs: 10_000,
+        });
         expect(detector.observe(1000)).toBe(null);
         expect(detector.observe(2500)).toEqual({lagMs: 500, suppressed: 0});
         expect(detector.observe(4000)).toBe(null);
@@ -62,31 +68,48 @@ describe('Diagnostics pure logic', () => {
         expect(plan).toEqual({rotate: false, text: 'é\n', bytes: 3, lines: 1});
         expect(queue.peek()?.text).toBe('c\n');
         expect(planWrite(queue, 3, 3)).toEqual({rotate: true, text: 'c\n', bytes: 2, lines: 1});
-        expect(rotationMoves(3)).toEqual([{from: 1, to: 2}, {from: 0, to: 1}]);
+        expect(rotationMoves(3)).toEqual([
+            {from: 1, to: 2},
+            {from: 0, to: 1},
+        ]);
     });
 
-    it.async('stops rotation at the first failed move so the caller never appends to a full log', async () => {
-        const calls: string[] = [];
-        const ok = await runRotation('/l/e.jsonl', 3, async (from, to) => {
-            calls.push(`${from}>${to}`);
-            return false;
-        });
-        expect(ok).toBe(false);
-        expect(calls).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2']);
-        const all: string[] = [];
-        expect(await runRotation('/l/e.jsonl', 3, async (f, t) => (all.push(`${f}>${t}`), true))).toBe(true);
-        expect(all).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2', '/l/e.jsonl>/l/e.jsonl.1']);
-    });
+    it.async(
+        'stops rotation at the first failed move so the caller never appends to a full log',
+        async () => {
+            const calls: string[] = [];
+            const ok = await runRotation('/l/e.jsonl', 3, async (from, to) => {
+                calls.push(`${from}>${to}`);
+                return false;
+            });
+            expect(ok).toBe(false);
+            expect(calls).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2']);
+            const all: string[] = [];
+            expect(
+                await runRotation('/l/e.jsonl', 3, async (f, t) => {
+                    all.push(`${f}>${t}`);
+                    return true;
+                })
+            ).toBe(true);
+            expect(all).toEqual(['/l/e.jsonl.1>/l/e.jsonl.2', '/l/e.jsonl>/l/e.jsonl.1']);
+        }
+    );
 
     it('allow-lists diagnostic fields and excludes app/source/title/url content', () => {
-        const line = buildRecord('screencast', {
-            count: 1,
-            previous: 0,
-            appName: 'private app',
-            source: 'private source',
-            title: 'private title',
-            url: 'https://private.invalid',
-        }, 0, 5)!;
+        const line =
+            buildRecord(
+                'screencast',
+                {
+                    count: 1,
+                    previous: 0,
+                    appName: 'private app',
+                    source: 'private source',
+                    title: 'private title',
+                    url: 'https://private.invalid',
+                },
+                0,
+                5
+            ) ?? '';
         expect(line.includes('private')).toBe(false);
         expect(line.includes('"count":1')).toBe(true);
         expect(buildRecord('sample', {rssKb: Number.NaN}, 0, 5)?.includes('rssKb')).toBe(false);

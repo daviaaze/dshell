@@ -24,6 +24,47 @@ const accountName = () => {
     return realName && realName !== 'Unknown' ? realName : GLib.get_user_name();
 };
 
+const fingerprintMessage = (state: string, error: string | null) => {
+    if (state === 'initializing') return 'Preparando leitor de impressão digital…';
+    if (state === 'verifying') return 'Toque no leitor ou use sua senha.';
+    if (state === 'error') return error || 'Leitor indisponível. Use sua senha.';
+    return 'Você pode usar sua senha a qualquer momento.';
+};
+
+/** Reader status; also shown on error so retry stays reachable after a failed rediscovery. */
+const FingerprintStatus = ({
+    fingerprint,
+    available,
+    state,
+    error,
+}: {
+    fingerprint: FingerprintAuth;
+    available: Accessor<boolean>;
+    state: Accessor<string>;
+    error: Accessor<string | null>;
+}) => (
+    <Gtk.Box
+        orientation={Gtk.Orientation.VERTICAL}
+        spacing={8}
+        visible={computed(() => available() || state() === 'error')}
+    >
+        <Gtk.Box spacing={8}>
+            <Gtk.Image iconName={IconNames.authFingerprint} />
+            <Gtk.Label
+                hexpand
+                wrap
+                xalign={0}
+                label={computed(() => fingerprintMessage(state(), error()))}
+            />
+        </Gtk.Box>
+        <Gtk.Button
+            visible={state.as((value) => value === 'error')}
+            label="Tentar impressão digital novamente"
+            onClicked={() => fingerprint.retry()}
+        />
+    </Gtk.Box>
+);
+
 export const LockscreenAuthPanel = ({
     authSession,
     fingerprint,
@@ -123,30 +164,11 @@ export const LockscreenAuthPanel = ({
                     wrap
                     xalign={0}
                 />
-                <Gtk.Box
-                    spacing={8}
-                    visible={computed(() => available() || fpStateBinding() === 'error')}
-                >
-                    <Gtk.Image iconName={IconNames.authFingerprint} />
-                    <Gtk.Label
-                        hexpand
-                        wrap
-                        xalign={0}
-                        label={computed(() => {
-                            const state = fpStateBinding();
-                            if (state === 'initializing')
-                                return 'Preparando leitor de impressão digital…';
-                            if (state === 'verifying') return 'Toque no leitor ou use sua senha.';
-                            if (state === 'error')
-                                return fpErrorBinding() ?? 'Leitor indisponível. Use sua senha.';
-                            return 'Você pode usar sua senha a qualquer momento.';
-                        })}
-                    />
-                </Gtk.Box>
-                <Gtk.Button
-                    visible={fpStateBinding.as((state) => state === 'error')}
-                    label="Tentar impressão digital novamente"
-                    onClicked={() => fingerprint.retry()}
+                <FingerprintStatus
+                    fingerprint={fingerprint}
+                    available={available}
+                    state={fpStateBinding}
+                    error={fpErrorBinding}
                 />
                 <Gtk.Button
                     visible={fingerprintActive}

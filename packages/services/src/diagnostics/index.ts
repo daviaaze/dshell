@@ -2,15 +2,15 @@ import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import {perf} from '@shade/core/logger';
 import {
-    LineQueue,
-    StallDetector,
     buildRecord,
     cpuPercent,
+    LineQueue,
     parseMemInfo,
     parseProcStatCpuTicks,
     parseProcStatus,
     planWrite,
     runRotation,
+    StallDetector,
 } from './logic';
 
 const MAX_BYTES = 1024 * 1024;
@@ -32,7 +32,11 @@ const PROCESS_ID = Number(procText('/proc/self/stat')?.split(' ', 1)[0]) || 0;
 
 function fileSize(path: string): number {
     try {
-        return Number(Gio.File.new_for_path(path).query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size());
+        return Number(
+            Gio.File.new_for_path(path)
+                .query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null)
+                .get_size()
+        );
     } catch {
         return 0;
     }
@@ -47,7 +51,11 @@ export class Diagnostics {
     }
 
     readonly #queue = new LineQueue(QUEUE_CAPACITY);
-    readonly #stall = new StallDetector({intervalMs: HEARTBEAT_MS, thresholdMs: STALL_THRESHOLD_MS, minReportGapMs: 10_000});
+    readonly #stall = new StallDetector({
+        intervalMs: HEARTBEAT_MS,
+        thresholdMs: STALL_THRESHOLD_MS,
+        minReportGapMs: 10_000,
+    });
     #path = '';
     #bytes = 0;
     #running = false;
@@ -71,7 +79,12 @@ export class Diagnostics {
         const dir = GLib.build_filenamev([stateDir, 'shade-shell', 'diagnostics']);
         try {
             GLib.mkdir_with_parents(dir, 0o700);
-            Gio.File.new_for_path(dir).set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NONE, null);
+            Gio.File.new_for_path(dir).set_attribute_uint32(
+                'unix::mode',
+                0o700,
+                Gio.FileQueryInfoFlags.NONE,
+                null
+            );
             this.#path = GLib.build_filenamev([dir, 'events.jsonl']);
             const file = Gio.File.new_for_path(this.#path);
             if (file.query_exists(null)) {
@@ -104,13 +117,20 @@ export class Diagnostics {
         this.#emit('screencast', {count, previous, active: count > 0});
     }
 
-    screencastWatcher(event: 'started' | 'exit' | 'error' | 'invalid-stream' | 'stopped', code?: number, signaled?: boolean): void {
+    screencastWatcher(
+        event: 'started' | 'exit' | 'error' | 'invalid-stream' | 'stopped',
+        code?: number,
+        signaled?: boolean
+    ): void {
         this.#emit('screencast-watcher', {event, code, signaled});
     }
 
     dispose(): void {
         if (!this.#running) return;
-        this.#emit('shutdown', {reason: 'teardown', uptimeS: (GLib.get_monotonic_time() / 1000 - this.#startedAt) / 1000});
+        this.#emit('shutdown', {
+            reason: 'teardown',
+            uptimeS: (GLib.get_monotonic_time() / 1000 - this.#startedAt) / 1000,
+        });
         this.#running = false;
         if (this.#heartbeat) GLib.source_remove(this.#heartbeat);
         if (this.#sampler) GLib.source_remove(this.#sampler);
@@ -120,7 +140,10 @@ export class Diagnostics {
 
     async finish(exitCode: number): Promise<void> {
         if (!this.#path || this.#disabled) return;
-        this.#emit('exit', {exitCode, uptimeS: (GLib.get_monotonic_time() / 1000 - this.#startedAt) / 1000});
+        this.#emit('exit', {
+            exitCode,
+            uptimeS: (GLib.get_monotonic_time() / 1000 - this.#startedAt) / 1000,
+        });
         this.#flush();
         // Bound the wait, but normally let the final async append finish.
         const {promise, resolve} = Promise.withResolvers<void>();
@@ -176,9 +199,10 @@ export class Diagnostics {
         const meminfo = procText('/proc/meminfo');
         const memory = status ? parseProcStatus(status) : null;
         const ticks = stat ? parseProcStatCpuTicks(stat) : null;
-        const cpuPct = ticks !== null && this.#lastTicks !== null && this.#lastSampleAt
-            ? cpuPercent(this.#lastTicks, ticks, now - this.#lastSampleAt)
-            : null;
+        const cpuPct =
+            ticks !== null && this.#lastTicks !== null && this.#lastSampleAt
+                ? cpuPercent(this.#lastTicks, ticks, now - this.#lastSampleAt)
+                : null;
         this.#lastTicks = ticks;
         this.#lastSampleAt = now;
         const mem = meminfo ? parseMemInfo(meminfo) : null;
@@ -207,7 +231,7 @@ export class Diagnostics {
             this.#append(plan.text);
             return;
         }
-        void this.#rotate().then(ok => {
+        void this.#rotate().then((ok) => {
             if (!ok) {
                 // Never append to a full log: keep the batch (bounded) and stop diagnostics.
                 this.#requeue(plan.text);
@@ -222,44 +246,55 @@ export class Diagnostics {
 
     #append(text: string): void {
         const file = Gio.File.new_for_path(this.#path);
-        file.append_to_async(Gio.FileCreateFlags.PRIVATE, GLib.PRIORITY_DEFAULT, null, (_, result) => {
-            let stream: Gio.OutputStream;
-            try {
-                stream = file.append_to_finish(result);
-            } catch {
-                this.#requeue(text);
-                this.#writing = false;
-                this.#disable();
-                return;
+        file.append_to_async(
+            Gio.FileCreateFlags.PRIVATE,
+            GLib.PRIORITY_DEFAULT,
+            null,
+            (_, result) => {
+                let stream: Gio.OutputStream;
+                try {
+                    stream = file.append_to_finish(result);
+                } catch {
+                    this.#requeue(text);
+                    this.#writing = false;
+                    this.#disable();
+                    return;
+                }
+                const buffer = new TextEncoder().encode(text);
+                const writeRemaining = (offset: number) => {
+                    const bytes = GLib.Bytes.new(buffer.subarray(offset));
+                    stream.write_bytes_async(
+                        bytes,
+                        GLib.PRIORITY_DEFAULT,
+                        null,
+                        (_, writeResult) => {
+                            try {
+                                const written = stream.write_bytes_finish(writeResult);
+                                if (written <= 0)
+                                    throw new Error('diagnostic write made no progress');
+                                if (offset + written < buffer.byteLength) {
+                                    writeRemaining(offset + written);
+                                    return;
+                                }
+                                this.#bytes += buffer.byteLength;
+                            } catch {
+                                this.#disable();
+                            }
+                            stream.close_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
+                                try {
+                                    stream.close_finish(result);
+                                } catch {
+                                    this.#disable();
+                                }
+                                this.#writing = false;
+                                this.#flush();
+                            });
+                        }
+                    );
+                };
+                writeRemaining(0);
             }
-            const buffer = new TextEncoder().encode(text);
-            const writeRemaining = (offset: number) => {
-                const bytes = GLib.Bytes.new(buffer.subarray(offset));
-                stream.write_bytes_async(bytes, GLib.PRIORITY_DEFAULT, null, (_, writeResult) => {
-                    try {
-                        const written = stream.write_bytes_finish(writeResult);
-                        if (written <= 0) throw new Error('diagnostic write made no progress');
-                        if (offset + written < buffer.byteLength) {
-                            writeRemaining(offset + written);
-                            return;
-                        }
-                        this.#bytes += buffer.byteLength;
-                    } catch {
-                        this.#disable();
-                    }
-                    stream.close_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
-                        try {
-                            stream.close_finish(result);
-                        } catch {
-                            this.#disable();
-                        }
-                        this.#writing = false;
-                        this.#flush();
-                    });
-                });
-            };
-            writeRemaining(0);
-        });
+        );
     }
 
     /** Async rotation; resolves false if any step fails (missing sources are fine). */
@@ -278,7 +313,10 @@ export class Diagnostics {
                         try {
                             resolve(from.move_finish(result));
                         } catch (e) {
-                            resolve(e instanceof GLib.Error && e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND));
+                            resolve(
+                                e instanceof GLib.Error &&
+                                    e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND)
+                            );
                         }
                     }
                 );
@@ -292,7 +330,8 @@ export class Diagnostics {
     #requeue(text: string): void {
         // The failed batch is restored in original order; LineQueue remains bounded.
         const lines = text.match(/[^\n]*\n/g) ?? [];
-        for (let i = lines.length - 1; i >= 0; i--) this.#queue.unshift({text: lines[i]!, bytes: new TextEncoder().encode(lines[i]!).length});
+        for (const line of lines.reverse())
+            this.#queue.unshift({text: line, bytes: new TextEncoder().encode(line).length});
     }
 
     #disable(): void {
