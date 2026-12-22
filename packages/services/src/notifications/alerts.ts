@@ -15,6 +15,8 @@ export interface SystemAlert {
     percentage?: number;
     temperatureC?: number;
     deviceName?: string;
+    /** UPower's CriticalPowerAction, so the warning names what happens at empty. */
+    criticalAction?: string;
 }
 
 export interface AlertNotification {
@@ -22,6 +24,7 @@ export interface AlertNotification {
     body: string;
     icon: string;
     urgency: 1 | 2;
+    offerPowerSaver?: boolean;
 }
 
 export interface BatterySample {
@@ -32,7 +35,6 @@ export interface BatterySample {
 }
 
 export interface BatteryState {
-    initialized: boolean;
     plugged: boolean | null;
     lowArmed: boolean;
     criticalArmed: boolean;
@@ -42,7 +44,6 @@ export interface BatteryState {
 
 export function createBatteryState(): BatteryState {
     return {
-        initialized: false,
         plugged: null,
         lowArmed: true,
         criticalArmed: true,
@@ -51,7 +52,10 @@ export function createBatteryState(): BatteryState {
     };
 }
 
-/** Percentages are 0..100. Charging alone does not rearm an exhausted threshold. */
+/**
+ * Percentages are 0..100. Charging alone does not rearm an exhausted threshold. A session that
+ * starts already low warns on its first discharging sample.
+ */
 export function decideBatteryAlerts(
     previous: BatteryState,
     sample: BatterySample,
@@ -74,12 +78,6 @@ export function decideBatteryAlerts(
         return {state: {...createBatteryState(), plugged: state.plugged}, alerts};
     }
     if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
-        return {state, alerts};
-    }
-    if (!state.initialized) {
-        state.initialized = true;
-        state.lowArmed = percentage > low;
-        state.criticalArmed = percentage > critical;
         return {state, alerts};
     }
     if (percentage >= low + 5) state.lowArmed = true;
@@ -235,6 +233,20 @@ export function decideBluetoothAlerts(
 }
 
 /** Plain, bounded text: BlueZ aliases can be markup, MACs, or arbitrarily long. */
+function criticalActionText(action: string | undefined): string {
+    switch (action) {
+        case 'Hibernate':
+        case 'HybridSleep':
+            return ' O computador vai hibernar em breve.';
+        case 'Suspend':
+            return ' O computador vai suspender em breve.';
+        case 'PowerOff':
+            return ' O computador vai desligar em breve.';
+        default:
+            return '';
+    }
+}
+
 export function buildAlertNotification(alert: SystemAlert, revealDeviceName = true): AlertNotification {
     const name = revealDeviceName ? (alert.deviceName ?? '')
         .replace(/(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|\b[0-9a-f]{12}\b/gi, '')
@@ -246,10 +258,11 @@ export function buildAlertNotification(alert: SystemAlert, revealDeviceName = tr
     switch (alert.kind) {
         case 'battery-low':
             return {summary: 'Bateria baixa', body: `Restam ${percentage}% de bateria. Conecte o carregador.`,
-                icon: 'battery-low-symbolic', urgency: 1};
+                icon: 'battery-low-symbolic', urgency: 1, offerPowerSaver: true};
         case 'battery-critical':
-            return {summary: 'Bateria em nível crítico', body: `Restam ${percentage}% de bateria. Conecte o carregador agora.`,
-                icon: 'battery-caution-symbolic', urgency: 2};
+            return {summary: 'Bateria em nível crítico',
+                body: `Restam ${percentage}% de bateria. Conecte o carregador agora.${criticalActionText(alert.criticalAction)}`,
+                icon: 'battery-caution-symbolic', urgency: 2, offerPowerSaver: true};
         case 'power-plug':
             return {summary: 'Carregador conectado', body: 'O computador está ligado à energia.',
                 icon: 'battery-ac-adapter-symbolic', urgency: 1};

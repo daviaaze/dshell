@@ -31,24 +31,32 @@ const monotonicMs = () => GLib.get_monotonic_time() / 1000;
 
 const NotificationContent = ({
     notifd,
+    dontDisturb,
     setNotificationCount,
     showProgress,
     monitorHeight,
     onLayoutChanged,
 }: {
     notifd: Notifd.Notifd;
+    dontDisturb: Accessor<boolean>;
     setNotificationCount: (n: number) => void;
     showProgress: boolean;
     monitorHeight: Accessor<number>;
     onLayoutChanged: () => void;
 }) => {
     const [notifications, setNotifications] = createState<Notifd.Notification[]>([]);
+    // Do Not Disturb still lets criticals through: a hidden low-battery warning costs the session.
+    const shown = computed(() =>
+        dontDisturb()
+            ? notifications().filter((item) => notificationUrgency(item.urgency).critical)
+            : notifications()
+    );
     const countdowns = new Map<number, ToastCountdown>();
     const hovered = new Set<number>();
     const cardMaxHeight = computed(() => notificationToastCardHeight(monitorHeight()));
 
     effect(() => {
-        setNotificationCount(notifications().length);
+        setNotificationCount(shown().length);
         onLayoutChanged();
     });
 
@@ -119,7 +127,7 @@ const NotificationContent = ({
             }}
         >
             {/* Stable id keys retain the card, hover controllers and progress on replacement. */}
-            <For each={notifications.as((items) => items.map((notification) => notification.id))}>
+            <For each={shown.as((items) => items.map((notification) => notification.id))}>
                 {(id: number) => {
                     const initial = notifd.get_notification(id)!;
                     const notification = computed(
@@ -227,7 +235,6 @@ export default () => {
                     notifd() !== null &&
                     notificationCount() > 0 &&
                     monitorHeight() > 0 &&
-                    !dontDisturb() &&
                     !screenlocked() &&
                     !centerOpen()
             )}
@@ -253,6 +260,7 @@ export default () => {
             <For each={notifd.as((daemon) => (daemon ? [daemon] : []))}>
                 {(daemon: Notifd.Notifd) => (
                     <NotificationContent
+                        dontDisturb={dontDisturb}
                         notifd={daemon}
                         setNotificationCount={setNotificationCount}
                         monitorHeight={monitorHeight}

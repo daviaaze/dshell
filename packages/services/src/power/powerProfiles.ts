@@ -43,27 +43,32 @@ export default class PowerProfiles {
         return `power-profile-${this.activeProfile}-symbolic`;
     }
 
+    /** The UI follows the daemon's ActiveProfile, so a refused switch never shows as applied. */
     set_active_profile(profile: Profile) {
-        try {
-            const conn = this.#proxy?.get_connection();
-            if (!conn) {
-                logger.warn(LOG_TAG, 'no DBus connection');
-                return;
-            }
-            conn.call_sync(
-                BUS_NAME,
-                OBJECT_PATH,
-                'org.freedesktop.DBus.Properties',
-                'Set',
-                new GLib.Variant('(ssv)', [IFACE, 'ActiveProfile', new GLib.Variant('s', profile)]),
-                null,
-                Gio.DBusCallFlags.NONE,
-                -1,
-                null
-            );
-        } catch (e) {
-            if (e instanceof Error) logger.warn(LOG_TAG, 'set_active_profile failed:', e.message);
+        const conn = this.#proxy?.get_connection();
+        if (!conn) {
+            logger.warn(LOG_TAG, 'no DBus connection');
+            return;
         }
+        conn.call(
+            BUS_NAME,
+            OBJECT_PATH,
+            'org.freedesktop.DBus.Properties',
+            'Set',
+            new GLib.Variant('(ssv)', [IFACE, 'ActiveProfile', new GLib.Variant('s', profile)]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_source, result) => {
+                try {
+                    conn.call_finish(result);
+                } catch (e) {
+                    if (e instanceof Error)
+                        logger.warn(LOG_TAG, 'set_active_profile failed:', e.message);
+                }
+            }
+        );
     }
 
     #initBus() {

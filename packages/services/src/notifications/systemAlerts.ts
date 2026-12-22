@@ -11,6 +11,7 @@ import {
     retainBluetoothBatteryDevices,
 } from '../monitoring/bluetoothBattery';
 import SystemUsage from '../monitoring/systemUsage';
+import PowerProfiles from '../power/powerProfiles';
 import {
     buildAlertNotification,
     createBatteryState,
@@ -25,6 +26,7 @@ import {
 } from './alerts';
 
 const NOTIFICATION_BUS = 'org.freedesktop.Notifications';
+const POWER_SAVER_ACTION = 'power-saver';
 type Settings = ReturnType<typeof generalSettings>;
 
 /** Serialize each key so an escalation always replaces the ID returned by its predecessor. */
@@ -53,6 +55,10 @@ export class DesktopAlertPublisher {
         return task.finally(() => {
             if (this.#pending.get(alert.key) === task) this.#pending.delete(alert.key);
         });
+    }
+
+    owns(id: number): boolean {
+        return [...this.#ids.values()].includes(id);
     }
 
     reset(): void {
@@ -134,6 +140,24 @@ export default class SystemAlertService {
                 this.#queueSample();
             }),
         });
+        const profiles = PowerProfiles.get_default();
+        // Connecting is what makes the profile service track the daemon.
+        this.#connections.push({source: profiles, id: profiles.connect('changed', () => {})});
+        const session = Gio.DBus.session;
+        const actionSubscription = session.signal_subscribe(
+            NOTIFICATION_BUS,
+            NOTIFICATION_BUS,
+            'ActionInvoked',
+            '/org/freedesktop/Notifications',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            (_connection, _sender, _path, _iface, _signal, parameters) => {
+                const [id, action] = parameters.deepUnpack() as [number, string];
+                if (action === POWER_SAVER_ACTION && this.#publisher.owns(id))
+                    profiles.set_active_profile('power-saver');
+            }
+        );
+        this.#unsubscribers.push(() => session.signal_unsubscribe(actionSubscription));
         const usage = SystemUsage.get_default();
         // Alerts only need the slow temperature reading, so never force the 1 s full sampling.
         // Never use remoteSystemUsage.
@@ -215,7 +239,8 @@ export default class SystemAlertService {
             }
         );
         this.#batteryState = power.state;
-        for (const alert of power.alerts) this.#emit(alert);
+        const criticalAction = this.#upower?.criticalAction;
+        for (const alert of power.alerts) this.#emit({...alert, criticalAction});
 
         const usage = SystemUsage.get_default();
         const temperature = decideTemperatureAlert(
@@ -293,6 +318,11 @@ export default class SystemAlertService {
 
     #send(content: AlertNotification, replacesId: number): Promise<number> {
         const {promise, resolve, reject} = Promise.withResolvers<number>();
+        const profiles = PowerProfiles.get_default();
+        const offerPowerSaver =
+            content.offerPowerSaver &&
+            profiles.available &&
+            profiles.activeProfile !== 'power-saver';
         try {
             const connection = Gio.DBus.session;
             connection.call(
@@ -306,7 +336,7 @@ export default class SystemAlertService {
                     content.icon,
                     content.summary,
                     content.body,
-                    [],
+                    offerPowerSaver ? [POWER_SAVER_ACTION, 'Ativar economia'] : [],
                     {
                         urgency: new GLib.Variant('y', content.urgency),
                         'suppress-sound': new GLib.Variant('b', true),

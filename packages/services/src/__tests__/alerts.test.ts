@@ -28,10 +28,24 @@ const device = (id: string, connected = true, percentage: number | null = 80): B
 const kinds = (alerts: SystemAlert[]) => alerts.map((alert) => alert.kind);
 
 describe('battery alert decisions', () => {
-    it('does not alert on the first sample, including a critically low startup', () => {
+    it('warns once when the session starts already critical', () => {
         const first = decideBatteryAlerts(createBatteryState(), battery(8), 0);
-        expect(first.alerts).toEqual([]);
+        expect(kinds(first.alerts)).toEqual(['battery-critical']);
         expect(decideBatteryAlerts(first.state, battery(7), 60000).alerts).toEqual([]);
+    });
+
+    it('warns on unplugging after a start that was low but charging', () => {
+        const first = decideBatteryAlerts(createBatteryState(), battery(8, false), 0);
+        expect(first.alerts).toEqual([]);
+        expect(kinds(decideBatteryAlerts(first.state, battery(8), 1000).alerts)).toEqual([
+            'power-unplug', 'battery-critical',
+        ]);
+    });
+
+    it('names the configured critical action only when it is known', () => {
+        const alert: SystemAlert = {key: 'battery', kind: 'battery-critical', percentage: 9};
+        expect(buildAlertNotification({...alert, criticalAction: 'Hibernate'}).body.includes('hibernar')).toBe(true);
+        expect(buildAlertNotification(alert).body).toBe('Restam 9% de bateria. Conecte o carregador agora.');
     });
 
     it('posts one low and one critical alert per discharge, sharing the replacement key', () => {
