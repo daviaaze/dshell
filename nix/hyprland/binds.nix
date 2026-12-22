@@ -526,7 +526,9 @@ let
       key = "P";
       title = "Apagar ou acender a tela (Fn+F7)";
       category = categories.system;
-      action = run "${hyprctl} eval 'hl.dsp.dpms({action=\"toggle\"})'";
+      flags = flagsLocked;
+      # `eval` only builds the dispatcher object and never runs it; `dispatch` does.
+      action = run "${hyprctl} dispatch 'hl.dsp.dpms({action=\"toggle\"})'";
     })
     (shellBind {
       id = "toggle-clipboard";
