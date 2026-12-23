@@ -348,7 +348,8 @@ export class Theme extends GObject {
      *
      * Sets `--window-bg-color`, `--window-fg-color`, `--accent-bg-color`,
      * `--accent-fg-color`, `--accent-color`, `--card-bg-color`, and
-     * `--shade-color` on `*`, plus `--dim-opacity` (raised from libadwaita's 55% so `.dimmed`
+     * `--shade-color` on `:root` (inherited, so Adwaita classes such as `.error`
+     * can still override them), plus `--dim-opacity` (raised from libadwaita's 55% so `.dimmed`
      * text keeps readable contrast). No custom `--shade-*` properties are emitted.
      */
     #applyPalette(p: Palette): void {
@@ -382,7 +383,7 @@ export class Theme extends GObject {
 
         const roles = resolveAccentRoles(p.primary, p.bg);
 
-        return `* {
+        return `:root {
   --window-bg-color: ${p.bg};
   --window-fg-color: ${p.fg};
   --accent-bg-color: ${roles.background};

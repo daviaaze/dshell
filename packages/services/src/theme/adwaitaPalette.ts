@@ -40,7 +40,7 @@ const LIGHT: DefaultPalette = {
 };
 
 function css(p: DefaultPalette): string {
-    return `* {
+    return `:root {
   --window-bg-color: ${p.bg};
   --window-fg-color: ${p.fg};
   --accent-bg-color: ${p.accentBg};
