@@ -18,7 +18,7 @@ export default ({
         v ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL
     );
     const cssClasses = vertical.as((v) => ['linked', v ? 'vertical' : 'horizontal']);
-    const maxWidthChars = vertical.as((v) => (v ? 4 : 40));
+    const horizontal = vertical.as((v) => !v);
 
     return (
         <With value={client}>
@@ -39,13 +39,14 @@ export default ({
                         valign={Gtk.Align.CENTER}
                         halign={Gtk.Align.CENTER}
                         cssClasses={cssClasses}
+                        tooltipText={title}
                     >
                         <Gtk.Image iconName={appIcon} pixelSize={16} />
                         <Gtk.Label
+                            visible={horizontal}
                             label={title}
-                            maxWidthChars={maxWidthChars}
+                            maxWidthChars={40}
                             ellipsize={Pango.EllipsizeMode.END}
-                            tooltipText={title}
                         />
                     </Gtk.Box>
                 );
