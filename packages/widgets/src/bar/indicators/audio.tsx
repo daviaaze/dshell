@@ -7,8 +7,9 @@ import {setAccessibleName} from '../../common/iconButton';
 const MUTED_SPEAKER_ICON = 'audio-volume-muted-symbolic';
 const MUTED_MIC_ICON = 'microphone-sensitivity-muted-symbolic';
 
-function volumeTooltip(name: string, vol: number | undefined, mute: boolean | undefined): string {
-    if (vol === undefined) return name;
+/** `vol` and `mute` are null while there is no default device. */
+function volumeTooltip(name: string, vol: number | null, mute: boolean | null): string {
+    if (vol === null) return name;
     return mute ? `${name}: silenciado` : `${name}: ${Math.round(vol * 100)}%`;
 }
 
@@ -24,25 +25,18 @@ export const SpeakerIndicator = () => {
     // Real-time volume and mute from the endpoint itself.
     // bind() with chained props uses computed({equals:()=>false}) internally,
     // so it re-evaluates on every notify: re-renders on every volume/mute change.
-    // Use type assertions since the gnim type for chained bind is limited.
-    const speakerVol = bind(audioCtrl as any, 'defaultSpeaker', 'volume');
-    const speakerMute = bind(audioCtrl as any, 'defaultSpeaker', 'mute');
-    const speakerIcon = bind(audioCtrl as any, 'defaultSpeaker', 'volumeIcon');
+    const speakerVol = bind(audioCtrl, 'defaultSpeaker', 'volume');
+    const speakerMute = bind(audioCtrl, 'defaultSpeaker', 'mute');
+    const speakerIcon = bind(audioCtrl, 'defaultSpeaker', 'volume-icon');
 
     const iconName = computed(() => {
-        const vol = speakerVol() as number | undefined;
-        const mute = speakerMute() as boolean | undefined;
-        if (vol !== undefined && (mute || vol === 0)) return MUTED_SPEAKER_ICON;
-        return (speakerIcon() as string | undefined) ?? MUTED_SPEAKER_ICON;
+        const vol = speakerVol();
+        const mute = speakerMute();
+        if (vol !== null && (mute || vol === 0)) return MUTED_SPEAKER_ICON;
+        return speakerIcon() ?? MUTED_SPEAKER_ICON;
     });
 
-    const speakerLabel = computed(() =>
-        volumeTooltip(
-            'Volume',
-            speakerVol() as number | undefined,
-            speakerMute() as boolean | undefined
-        )
-    );
+    const speakerLabel = computed(() => volumeTooltip('Volume', speakerVol(), speakerMute()));
 
     return (
         <Gtk.Image
@@ -63,24 +57,18 @@ export const MicrophoneIndicator = () => {
     const audioCtrl = AudioController.get_default();
     const mixer = AppMixer.get_default();
 
-    const micVol = bind(audioCtrl as any, 'defaultMicrophone', 'volume');
-    const micMute = bind(audioCtrl as any, 'defaultMicrophone', 'mute');
-    const micIcon = bind(audioCtrl as any, 'defaultMicrophone', 'volumeIcon');
+    const micVol = bind(audioCtrl, 'defaultMicrophone', 'volume');
+    const micMute = bind(audioCtrl, 'defaultMicrophone', 'mute');
+    const micIcon = bind(audioCtrl, 'defaultMicrophone', 'volume-icon');
 
     const iconName = computed(() => {
-        const vol = micVol() as number | undefined;
-        const mute = micMute() as boolean | undefined;
-        if (vol !== undefined && (mute || vol === 0)) return MUTED_MIC_ICON;
-        return (micIcon() as string | undefined) ?? MUTED_MIC_ICON;
+        const vol = micVol();
+        const mute = micMute();
+        if (vol !== null && (mute || vol === 0)) return MUTED_MIC_ICON;
+        return micIcon() ?? MUTED_MIC_ICON;
     });
 
-    const micLabel = computed(() =>
-        volumeTooltip(
-            'Microfone em uso',
-            micVol() as number | undefined,
-            micMute() as boolean | undefined
-        )
-    );
+    const micLabel = computed(() => volumeTooltip('Microfone em uso', micVol(), micMute()));
 
     return (
         <Gtk.Image
