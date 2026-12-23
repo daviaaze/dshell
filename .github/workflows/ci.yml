@@ -15,16 +15,26 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build devShell
-        run: nix develop --command true
+        run: nix develop .#ci --command true
       - name: Install dependencies
-        run: nix develop -c env -u LD_PRELOAD pnpm install --frozen-lockfile
+        id: install
+        run: nix develop .#ci -c pnpm install --frozen-lockfile
+      - name: Generate GI types
+        run: nix develop .#ci -c pnpm run types
+      # Every check runs even if an earlier one failed, so a lint error cannot hide a broken test.
       - name: Lint
-        run: nix develop -c env -u LD_PRELOAD pnpm run lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop .#ci -c pnpm run lint
       - name: TypeScript check
-        run: nix develop -c env -u LD_PRELOAD pnpm run check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop .#ci -c pnpm run check
       - name: Dependency cycle check
-        run: nix develop -c env -u LD_PRELOAD pnpm run deps:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop .#ci -c pnpm run deps:check
+      # Not `pnpm run test` and `test:py`: those enter the default shell, which builds Hyprland.
       - name: Tests
-        run: nix develop -c env -u LD_PRELOAD pnpm run test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop .#ci -c bash scripts/test.sh
       - name: Python tooling tests
-        run: nix develop -c env -u LD_PRELOAD pnpm run test:py
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: nix develop .#ci -c python3 -m unittest discover -s scripts -p 'test_*.py'
