@@ -53,7 +53,6 @@ const LockscreenContent = ({notifd}: {notifd: Notifd.Notifd}) => {
             maxContentHeight={300}
             hscrollbarPolicy={Gtk.PolicyType.NEVER}
             vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
-            cssClasses={['card']}
             ref={(_self) => {
                 // Seed with currently-active notifications (some may have
                 // arrived before the screen locked)
