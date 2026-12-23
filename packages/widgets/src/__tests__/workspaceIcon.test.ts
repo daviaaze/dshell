@@ -1,5 +1,5 @@
-import GObject from 'gi://GObject?version=2.0';
 import type Hyprland from 'gi://AstalHyprland?version=0.1';
+import GObject from 'gi://GObject?version=2.0';
 import * as WorkspaceModule from '../bar/workspaces';
 import {describe, expect, it, run} from './test-runner';
 

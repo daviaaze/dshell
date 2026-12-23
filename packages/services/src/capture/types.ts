@@ -62,10 +62,7 @@ export function rectOverlap(
  * visible edge segments. Pure geometry — no Cairo, no GI types — so it
  * belongs in the service layer, not the rendering widget.
  */
-export function visibleBoundaryEdges(
-    rect: BoundaryGeometry,
-    monitor: MonitorRect
-): LineSegment[] {
+export function visibleBoundaryEdges(rect: BoundaryGeometry, monitor: MonitorRect): LineSegment[] {
     const left = Math.max(rect.x, monitor.x);
     const top = Math.max(rect.y, monitor.y);
     const right = Math.min(rect.x + rect.width, monitor.x + monitor.width);
@@ -74,16 +71,36 @@ export function visibleBoundaryEdges(
 
     const edges: LineSegment[] = [];
     if (rect.y >= monitor.y && rect.y <= monitor.y + monitor.height) {
-        edges.push({x1: left - monitor.x, y1: rect.y - monitor.y, x2: right - monitor.x, y2: rect.y - monitor.y});
+        edges.push({
+            x1: left - monitor.x,
+            y1: rect.y - monitor.y,
+            x2: right - monitor.x,
+            y2: rect.y - monitor.y,
+        });
     }
     if (rect.y + rect.height >= monitor.y && rect.y + rect.height <= monitor.y + monitor.height) {
-        edges.push({x1: left - monitor.x, y1: rect.y + rect.height - monitor.y, x2: right - monitor.x, y2: rect.y + rect.height - monitor.y});
+        edges.push({
+            x1: left - monitor.x,
+            y1: rect.y + rect.height - monitor.y,
+            x2: right - monitor.x,
+            y2: rect.y + rect.height - monitor.y,
+        });
     }
     if (rect.x >= monitor.x && rect.x <= monitor.x + monitor.width) {
-        edges.push({x1: rect.x - monitor.x, y1: top - monitor.y, x2: rect.x - monitor.x, y2: bottom - monitor.y});
+        edges.push({
+            x1: rect.x - monitor.x,
+            y1: top - monitor.y,
+            x2: rect.x - monitor.x,
+            y2: bottom - monitor.y,
+        });
     }
     if (rect.x + rect.width >= monitor.x && rect.x + rect.width <= monitor.x + monitor.width) {
-        edges.push({x1: rect.x + rect.width - monitor.x, y1: top - monitor.y, x2: rect.x + rect.width - monitor.x, y2: bottom - monitor.y});
+        edges.push({
+            x1: rect.x + rect.width - monitor.x,
+            y1: top - monitor.y,
+            x2: rect.x + rect.width - monitor.x,
+            y2: bottom - monitor.y,
+        });
     }
     return edges;
 }

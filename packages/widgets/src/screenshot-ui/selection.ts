@@ -54,7 +54,11 @@ export function normalizeRect(
 export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /** Choose a resize handle near the current area edges, in overlay coordinates. */
-export function resizeEdgeAt(rect: {x: number; y: number; width: number; height: number}, point: Point, tolerance = 12): ResizeEdge | null {
+export function resizeEdgeAt(
+    rect: {x: number; y: number; width: number; height: number},
+    point: Point,
+    tolerance = 12
+): ResizeEdge | null {
     const nearWest = Math.abs(point.x - rect.x) <= tolerance;
     const nearEast = Math.abs(point.x - rect.x - rect.width) <= tolerance;
     const nearNorth = Math.abs(point.y - rect.y) <= tolerance;
@@ -118,17 +122,26 @@ export interface StageTransform {
 
 /** Contain the entire combined desktop image in its editing viewport. */
 export function stageTransform(
-    stageWidth: number, stageHeight: number, viewportWidth: number, viewportHeight: number,
-    originX: number, originY: number, imageWidth = stageWidth, imageHeight = stageHeight
+    stageWidth: number,
+    stageHeight: number,
+    viewportWidth: number,
+    viewportHeight: number,
+    originX: number,
+    originY: number,
+    imageWidth = stageWidth,
+    imageHeight = stageHeight
 ): StageTransform {
     const scale = Math.min(viewportWidth / imageWidth, viewportHeight / imageHeight);
     return {
         scale,
-        scaleX: imageWidth * scale / stageWidth,
-        scaleY: imageHeight * scale / stageHeight,
+        scaleX: (imageWidth * scale) / stageWidth,
+        scaleY: (imageHeight * scale) / stageHeight,
         offsetX: (viewportWidth - imageWidth * scale) / 2,
         offsetY: (viewportHeight - imageHeight * scale) / 2,
-        originX, originY, stageWidth, stageHeight,
+        originX,
+        originY,
+        stageWidth,
+        stageHeight,
     };
 }
 
@@ -155,7 +168,6 @@ export function clampStagePoint(point: Point, transform: StageTransform): Point 
     return {x: Math.max(minX, Math.min(point.x, maxX)), y: Math.max(minY, Math.min(point.y, maxY))};
 }
 
-
 /** Check if the current mode is screenshot (vs recording). */
 export function isScreenshotMode(selectedMode: string): boolean {
     return selectedMode === 'screenshot';
@@ -164,7 +176,11 @@ export function isScreenshotMode(selectedMode: string): boolean {
 /**
  * Build a typed global-compositor geometry from the current selection state.
  */
-export function buildGeometry(target: string, sel: SelectionState, transform?: StageTransform | null): BoundaryGeometry | null {
+export function buildGeometry(
+    target: string,
+    sel: SelectionState,
+    transform?: StageTransform | null
+): BoundaryGeometry | null {
     if (target === 'fullscreen') return null;
     if (target === 'monitor') {
         const mon = sel.focusedMonitor;
@@ -178,10 +194,24 @@ export function buildGeometry(target: string, sel: SelectionState, transform?: S
         if (transform) {
             const a = viewToStage({x: rect.x, y: rect.y}, transform);
             const b = viewToStage({x: rect.x + rect.width, y: rect.y + rect.height}, transform);
-            const x = Math.round(Math.max(transform.originX, Math.min(a.x, transform.originX + transform.stageWidth)));
-            const y = Math.round(Math.max(transform.originY, Math.min(a.y, transform.originY + transform.stageHeight)));
-            const right = Math.round(Math.max(transform.originX, Math.min(b.x, transform.originX + transform.stageWidth)));
-            const bottom = Math.round(Math.max(transform.originY, Math.min(b.y, transform.originY + transform.stageHeight)));
+            const x = Math.round(
+                Math.max(transform.originX, Math.min(a.x, transform.originX + transform.stageWidth))
+            );
+            const y = Math.round(
+                Math.max(
+                    transform.originY,
+                    Math.min(a.y, transform.originY + transform.stageHeight)
+                )
+            );
+            const right = Math.round(
+                Math.max(transform.originX, Math.min(b.x, transform.originX + transform.stageWidth))
+            );
+            const bottom = Math.round(
+                Math.max(
+                    transform.originY,
+                    Math.min(b.y, transform.originY + transform.stageHeight)
+                )
+            );
             if (right - x < 5 || bottom - y < 5) return null;
             return {x, y, width: right - x, height: bottom - y};
         }
@@ -198,7 +228,6 @@ export function buildGeometry(target: string, sel: SelectionState, transform?: S
     }
     return null;
 }
-
 
 /**
  * Topmost window under a point. `cx`/`cy` are overlay-local coordinates;

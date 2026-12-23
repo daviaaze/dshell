@@ -1,9 +1,9 @@
 import type AstalHyprland from 'gi://AstalHyprland?version=0.1';
 import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
-import {CompositorPort, type HyprlandKeyboard} from '../compositor/port';
 import {getHyprland} from '@shade/services/hyprland';
 import {Object, property, register, signal} from 'gnim/gobject';
+import {CompositorPort, type HyprlandKeyboard} from '../compositor/port';
 
 type KeyboardDevice = HyprlandKeyboard;
 

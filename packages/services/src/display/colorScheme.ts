@@ -120,16 +120,19 @@ export class ColorScheme extends Object {
             if (c === DarkModes.AUTO) c = this.#daytime ? DarkModes.LIGHT : DarkModes.DARK;
 
             const targetKey = c === DarkModes.LIGHT ? 'prefer-light' : 'prefer-dark';
-            const targetScheme = c === DarkModes.LIGHT
-                ? Adw.ColorScheme.FORCE_LIGHT : Adw.ColorScheme.FORCE_DARK;
+            const targetScheme =
+                c === DarkModes.LIGHT ? Adw.ColorScheme.FORCE_LIGHT : Adw.ColorScheme.FORCE_DARK;
             this.#applyError = null;
             try {
                 const written = this.#systemSettings.set_string(COLOR_SCHEME_KEY, targetKey);
                 if (!this.#styleManager) throw new Error('Native appearance manager unavailable');
                 this.#styleManager.colorScheme = targetScheme;
-                if (!written || this.systemScheme !== targetKey ||
+                if (
+                    !written ||
+                    this.systemScheme !== targetKey ||
                     this.#styleManager.colorScheme !== targetScheme ||
-                    this.effectiveDark !== (c === DarkModes.DARK)) {
+                    this.effectiveDark !== (c === DarkModes.DARK)
+                ) {
                     throw new Error('Requested appearance was not fully applied');
                 }
             } catch (error) {
@@ -166,7 +169,6 @@ export class ColorScheme extends Object {
      *  stale (both times in the past) — the weather service hasn't
      *  updated it yet. */
     private static readonly STALE_SCHEDULE_RETRY_MS = 5 * 60 * 1000;
-
 
     /** Adopt the system color-scheme preference mirrored by GTK
      *  into GtkSettings:gtk-interface-color-scheme. This fires for
@@ -411,14 +413,19 @@ export class ColorScheme extends Object {
         this.#busSubscriptions = [];
         this.#timeHandlerIds = [];
         this.#styleManagerHandlerIds = [];
-        this.#getStyleManager = dependencies.getStyleManager ?? (() => Adw.StyleManager.get_default());
+        this.#getStyleManager =
+            dependencies.getStyleManager ?? (() => Adw.StyleManager.get_default());
         this.#getGtkSettings = dependencies.getGtkSettings ?? (() => Gtk.Settings.get_default());
-        this.#generalSettings = dependencies.generalSettings ?? new Gio.Settings({
-            schemaId: `${import.meta.domain}.general`,
-        });
-        this.#systemSettings = dependencies.systemSettings ?? new Gio.Settings({
-            schemaId: 'org.gnome.desktop.interface',
-        });
+        this.#generalSettings =
+            dependencies.generalSettings ??
+            new Gio.Settings({
+                schemaId: `${import.meta.domain}.general`,
+            });
+        this.#systemSettings =
+            dependencies.systemSettings ??
+            new Gio.Settings({
+                schemaId: 'org.gnome.desktop.interface',
+            });
     }
 }
 

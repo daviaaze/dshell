@@ -1,4 +1,4 @@
-import {resolveUserConfig, type CompositorSeed, type LuaValue, type UserConfig} from './index';
+import {type CompositorSeed, type LuaValue, resolveUserConfig, type UserConfig} from './index';
 
 export interface CompositorStoreAdapter {
     load?(): UserConfig;

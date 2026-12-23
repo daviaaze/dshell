@@ -1,6 +1,6 @@
-import Pango from 'gi://Pango?version=1.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import Pango from 'gi://Pango?version=1.0';
 import Weather from '@shade/services/location/weather';
 import {type Accessor, bind} from 'gnim';
 import {setAccessibleName} from '../common/iconButton';

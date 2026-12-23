@@ -1,5 +1,5 @@
-import type Gdk from 'gi://Gdk?version=4.0';
 import type Cairo from 'gi://cairo?version=1.0';
+import type Gdk from 'gi://Gdk?version=4.0';
 
 const GRID_LINES = 3;
 

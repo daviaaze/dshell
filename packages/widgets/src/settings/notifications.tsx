@@ -106,7 +106,9 @@ function SystemAlertsGroup({settings}: {settings: Settings}) {
                 title={'Bateria baixa (%)'}
                 subtitle={'Novo aviso somente após recuperar pelo menos 5 pontos percentuais.'}
                 sensitive={settings.alertBatteryEnabled}
-                adjustment={new Gtk.Adjustment({lower: 10, upper: 50, stepIncrement: 1, pageIncrement: 5})}
+                adjustment={
+                    new Gtk.Adjustment({lower: 10, upper: 50, stepIncrement: 1, pageIncrement: 5})
+                }
                 value={settings.alertBatteryLowThreshold}
                 onNotifyValue={(self) => {
                     const value = Math.round(self.value);
@@ -120,10 +122,15 @@ function SystemAlertsGroup({settings}: {settings: Settings}) {
                 title={'Bateria crítica (%)'}
                 subtitle={'Deve ser menor que o nível de bateria baixa.'}
                 sensitive={settings.alertBatteryEnabled}
-                adjustment={new Gtk.Adjustment({lower: 1, upper: 20, stepIncrement: 1, pageIncrement: 5})}
+                adjustment={
+                    new Gtk.Adjustment({lower: 1, upper: 20, stepIncrement: 1, pageIncrement: 5})
+                }
                 value={settings.alertBatteryCriticalThreshold}
                 onNotifyValue={(self) => {
-                    const value = Math.min(Math.round(self.value), settings.alertBatteryLowThreshold() - 1);
+                    const value = Math.min(
+                        Math.round(self.value),
+                        settings.alertBatteryLowThreshold() - 1
+                    );
                     if (self.value !== value) self.value = value;
                     settings.setAlertBatteryCriticalThreshold(value);
                 }}
@@ -136,14 +143,18 @@ function SystemAlertsGroup({settings}: {settings: Settings}) {
             />
             <Adw.SwitchRow
                 title={'Temperatura elevada'}
-                subtitle={'Usa apenas o sensor local. Reativa após esfriar 5 °C; intervalo mínimo de 5 minutos.'}
+                subtitle={
+                    'Usa apenas o sensor local. Reativa após esfriar 5 °C; intervalo mínimo de 5 minutos.'
+                }
                 active={settings.alertTemperatureEnabled}
                 onNotifyActive={(self) => settings.setAlertTemperatureEnabled(self.active)}
             />
             <Adw.SpinRow
                 title={'Aviso de temperatura (°C)'}
                 sensitive={settings.alertTemperatureEnabled}
-                adjustment={new Gtk.Adjustment({lower: 50, upper: 110, stepIncrement: 1, pageIncrement: 5})}
+                adjustment={
+                    new Gtk.Adjustment({lower: 50, upper: 110, stepIncrement: 1, pageIncrement: 5})
+                }
                 value={settings.alertTemperatureWarningThreshold}
                 onNotifyValue={(self) => {
                     const value = Math.round(self.value);
@@ -157,10 +168,15 @@ function SystemAlertsGroup({settings}: {settings: Settings}) {
                 title={'Temperatura crítica (°C)'}
                 subtitle={'Deve ser maior que o nível de aviso.'}
                 sensitive={settings.alertTemperatureEnabled}
-                adjustment={new Gtk.Adjustment({lower: 60, upper: 120, stepIncrement: 1, pageIncrement: 5})}
+                adjustment={
+                    new Gtk.Adjustment({lower: 60, upper: 120, stepIncrement: 1, pageIncrement: 5})
+                }
                 value={settings.alertTemperatureCriticalThreshold}
                 onNotifyValue={(self) => {
-                    const value = Math.max(Math.round(self.value), settings.alertTemperatureWarningThreshold() + 1);
+                    const value = Math.max(
+                        Math.round(self.value),
+                        settings.alertTemperatureWarningThreshold() + 1
+                    );
                     if (self.value !== value) self.value = value;
                     settings.setAlertTemperatureCriticalThreshold(value);
                 }}
@@ -180,9 +196,13 @@ function SystemAlertsGroup({settings}: {settings: Settings}) {
             <Adw.SpinRow
                 title={'Bateria baixa de dispositivos (%)'}
                 sensitive={settings.alertBluetoothBatteryEnabled}
-                adjustment={new Gtk.Adjustment({lower: 5, upper: 50, stepIncrement: 1, pageIncrement: 5})}
+                adjustment={
+                    new Gtk.Adjustment({lower: 5, upper: 50, stepIncrement: 1, pageIncrement: 5})
+                }
                 value={settings.alertBluetoothBatteryThreshold}
-                onNotifyValue={(self) => settings.setAlertBluetoothBatteryThreshold(Math.round(self.value))}
+                onNotifyValue={(self) =>
+                    settings.setAlertBluetoothBatteryThreshold(Math.round(self.value))
+                }
             />
         </Adw.PreferencesGroup>
     );
@@ -193,7 +213,9 @@ function SoundAlertsGroup({settings}: {settings: Settings}) {
     return (
         <Adw.PreferencesGroup
             title={'Sons'}
-            description={'Tema freedesktop. Todos os sons respeitam Não perturbe; os avisos visuais são independentes.'}
+            description={
+                'Tema freedesktop. Todos os sons respeitam Não perturbe; os avisos visuais são independentes.'
+            }
         >
             <Adw.SwitchRow
                 title={'Ativar alertas sonoros'}
@@ -217,7 +239,9 @@ function SoundAlertsGroup({settings}: {settings: Settings}) {
             />
             <Adw.SwitchRow
                 title={'Aviso sonoro de bateria'}
-                subtitle={'Reproduzir nos avisos de bateria baixa e crítica, incluindo dispositivos.'}
+                subtitle={
+                    'Reproduzir nos avisos de bateria baixa e crítica, incluindo dispositivos.'
+                }
                 active={settings.soundAlertBattery}
                 sensitive={settings.soundAlertsEnabled}
                 onNotifyActive={(self) => settings.setSoundAlertBattery(self.active)}

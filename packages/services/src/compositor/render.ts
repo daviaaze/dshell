@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
+import {type CompositorSeed, renderHyprlandLua, resolveUserConfig} from '@shade/compositor-model';
 import {readFile, writeFile} from '@shade/core/file';
-import {renderHyprlandLua, resolveUserConfig, type CompositorSeed} from '@shade/compositor-model';
 import {configPaths, loadUserConfig} from './configFile';
 
 function requireSeed(path: string): CompositorSeed {

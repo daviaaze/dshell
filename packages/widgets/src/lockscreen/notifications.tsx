@@ -88,25 +88,45 @@ const LockscreenContent = ({notifd}: {notifd: Notifd.Notifd}) => {
                                 showActions={false}
                             />
                         ) : (
-                            <Gtk.Box
-                                cssClasses={['card']}
-                                spacing={8}
-                                halign={Gtk.Align.FILL}
-                            >
-                                <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={4}
-                                    marginTop={12} marginBottom={12} marginStart={12} hexpand>
-                                    <Gtk.Label label="Nova notificação" cssClasses={['heading']} xalign={0} />
-                                    <Gtk.Label label="Conteúdo oculto até desbloquear."
-                                        cssClasses={['caption', 'dimmed']} wrap xalign={0} />
+                            <Gtk.Box cssClasses={['card']} spacing={8} halign={Gtk.Align.FILL}>
+                                <Gtk.Box
+                                    orientation={Gtk.Orientation.VERTICAL}
+                                    spacing={4}
+                                    marginTop={12}
+                                    marginBottom={12}
+                                    marginStart={12}
+                                    hexpand
+                                >
+                                    <Gtk.Label
+                                        label="Nova notificação"
+                                        cssClasses={['heading']}
+                                        xalign={0}
+                                    />
+                                    <Gtk.Label
+                                        label="Conteúdo oculto até desbloquear."
+                                        cssClasses={['caption', 'dimmed']}
+                                        wrap
+                                        xalign={0}
+                                    />
                                 </Gtk.Box>
-                                <Gtk.Button iconName="window-close-symbolic"
-                                    cssClasses={['flat', 'circular']} valign={Gtk.Align.CENTER}
-                                    tooltipText="Dispensar notificação" marginEnd={8}
+                                <Gtk.Button
+                                    iconName="window-close-symbolic"
+                                    cssClasses={['flat', 'circular']}
+                                    valign={Gtk.Align.CENTER}
+                                    tooltipText="Dispensar notificação"
+                                    marginEnd={8}
                                     onClicked={() => closeAction(n)}
-                                    ref={self => self.update_property(
-                                        [Gtk.AccessibleProperty.LABEL],
-                                        [new GObject.Value(GObject.TYPE_STRING, 'Dispensar notificação')]
-                                    )}
+                                    ref={(self) =>
+                                        self.update_property(
+                                            [Gtk.AccessibleProperty.LABEL],
+                                            [
+                                                new GObject.Value(
+                                                    GObject.TYPE_STRING,
+                                                    'Dispensar notificação'
+                                                ),
+                                            ]
+                                        )
+                                    }
                                 />
                             </Gtk.Box>
                         )

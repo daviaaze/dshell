@@ -4,6 +4,7 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
+import {fmtDuration} from '@shade/core/time';
 import {getApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
 import {getHyprland} from '@shade/services/hyprland';
@@ -11,7 +12,6 @@ import ShellState from '@shade/services/state/shellState';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {bind, computed, onCleanup} from 'gnim';
 import {OPAQUE_SURFACE_CSS} from '../common/surface';
-import {fmtDuration} from '@shade/core/time';
 
 export default () => {
     const ss = Screenshot.get_default();

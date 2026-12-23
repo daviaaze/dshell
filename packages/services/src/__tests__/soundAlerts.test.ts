@@ -1,11 +1,11 @@
 import GLib from 'gi://GLib?version=2.0';
 import {
     NotificationSoundTracker,
+    type SoundId,
     SoundPlayer,
+    type SoundPolicy,
     soundProcessPreload,
     spawnSoundProcess,
-    type SoundId,
-    type SoundPolicy,
 } from '../audio/soundAlerts';
 import {describe, expect, it, run} from './test-runner';
 
@@ -38,8 +38,12 @@ function fixture() {
         player,
         policy,
         calls,
-        setNow: (value: number) => { now = value; },
-        setAvailable: (value: boolean) => { available = value; },
+        setNow: (value: number) => {
+            now = value;
+        },
+        setAvailable: (value: boolean) => {
+            available = value;
+        },
     };
 }
 
@@ -54,12 +58,19 @@ describe('sound playback gating', () => {
 
     it('plays the bundled bomb sounds from the data dir and still honours the battery switch and DND', () => {
         const f = fixture();
-        const player = new SoundPlayer(() => f.policy, {
-            available: () => true,
-            now: () => 0,
-            spawn: (argv) => { f.calls.push(argv); return Promise.resolve(''); },
-            failed: () => {},
-        }, '/share');
+        const player = new SoundPlayer(
+            () => f.policy,
+            {
+                available: () => true,
+                now: () => 0,
+                spawn: (argv) => {
+                    f.calls.push(argv);
+                    return Promise.resolve('');
+                },
+                failed: () => {},
+            },
+            '/share'
+        );
         player.play('bomb-arming');
         player.play('bomb-armed');
         expect(f.calls).toEqual([
@@ -134,8 +145,12 @@ describe('sound playback gating', () => {
         const runtime = {
             available: () => true,
             now: () => 0,
-            spawn: (_argv: string[]): Promise<string> => { throw new Error('gone'); },
-            failed: () => { failures++; },
+            spawn: (_argv: string[]): Promise<string> => {
+                throw new Error('gone');
+            },
+            failed: () => {
+                failures++;
+            },
         };
         new SoundPlayer(() => f.policy, runtime).play('power-plug');
         runtime.spawn = () => Promise.reject(new Error('missing sound'));
@@ -175,18 +190,23 @@ describe('GTK3 sound subprocess isolation', () => {
         expect(soundProcessPreload(null)).toBeNull();
         expect(soundProcessPreload('/nix/store/gtk4/lib/libgtk4-layer-shell.so')).toBeNull();
         expect(soundProcessPreload('libgtk4-layer-shell.so.0')).toBeNull();
-        expect(soundProcessPreload(
-            '/lib/libguard.so:/nix/store/gtk4/lib/libgtk4-layer-shell.so /opt/libcustom.so'
-        )).toBe('/lib/libguard.so:/opt/libcustom.so');
-        expect(soundProcessPreload('/opt/libgtk4-layer-shell-plugin.so'))
-            .toBe('/opt/libgtk4-layer-shell-plugin.so');
+        expect(
+            soundProcessPreload(
+                '/lib/libguard.so:/nix/store/gtk4/lib/libgtk4-layer-shell.so /opt/libcustom.so'
+            )
+        ).toBe('/lib/libguard.so:/opt/libcustom.so');
+        expect(soundProcessPreload('/opt/libgtk4-layer-shell-plugin.so')).toBe(
+            '/opt/libgtk4-layer-shell-plugin.so'
+        );
     });
 
     it('sanitizes the actual child without changing the parent preload or other environment', async () => {
         const preload = GLib.getenv('LD_PRELOAD');
         const path = GLib.getenv('PATH');
         const output = await spawnSoundProcess([
-            'sh', '-c', 'printf "%s\\n%s" "${LD_PRELOAD-}" "${PATH-}"',
+            'sh',
+            '-c',
+            'printf "%s\\n%s" "${LD_PRELOAD-}" "${PATH-}"',
         ]);
         const [childPreload, childPath] = output.split('\n');
         expect(childPreload).toBe(soundProcessPreload(preload) ?? '');

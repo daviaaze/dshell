@@ -1,9 +1,9 @@
 import type Gio from 'gi://Gio?version=2.0';
 import {
     buildDefaultAppFamilyModel,
+    type DefaultAppTypeState,
     registeredMimeFamilyTypes,
     setDefaultAppForTypes,
-    type DefaultAppTypeState,
 } from '../desktop/defaultApps';
 import {describe, expect, it, run} from './test-runner';
 
@@ -82,7 +82,6 @@ describe('registeredMimeFamilyTypes', () => {
     });
 });
 
-
 describe('buildDefaultAppFamilyModel', () => {
     it('distinguishes empty, none, uniform and mixed family defaults', () => {
         const current = app('player');
@@ -115,13 +114,24 @@ describe('buildDefaultAppFamilyModel', () => {
         const sameNameDifferentApp = app('different', 'Same label');
         const model = buildDefaultAppFamilyModel([
             typeState('audio/a', 'audio/a', [candidate], currentOnly),
-            typeState('audio/b', 'audio/b', [equalCandidate, sameNameDifferentApp], sameNameDifferentApp),
+            typeState(
+                'audio/b',
+                'audio/b',
+                [equalCandidate, sameNameDifferentApp],
+                sameNameDifferentApp
+            ),
         ]);
 
         expect(model.choices.length).toBe(3);
-        const candidateChoice = model.choices.find((choice) => (choice.app as TestApp).id === 'candidate');
-        const currentChoice = model.choices.find((choice) => (choice.app as TestApp).id === 'current-only');
-        const distinctSameNameChoice = model.choices.find((choice) => (choice.app as TestApp).id === 'different');
+        const candidateChoice = model.choices.find(
+            (choice) => (choice.app as TestApp).id === 'candidate'
+        );
+        const currentChoice = model.choices.find(
+            (choice) => (choice.app as TestApp).id === 'current-only'
+        );
+        const distinctSameNameChoice = model.choices.find(
+            (choice) => (choice.app as TestApp).id === 'different'
+        );
         expect(candidateChoice?.supportedContentTypes).toEqual(['audio/a', 'audio/b']);
         expect(currentChoice?.supportedContentTypes).toEqual(['audio/a']);
         expect(distinctSameNameChoice?.supportedContentTypes).toEqual(['audio/b']);
@@ -132,7 +142,13 @@ describe('buildDefaultAppFamilyModel', () => {
         const shared = app('shared');
         const model = buildDefaultAppFamilyModel([
             typeState('audio/readable', 'audio/ogg', [shared], null),
-            typeState('audio/unknown', 'audio/wav', [shared], app('unknown-current'), 'permission denied'),
+            typeState(
+                'audio/unknown',
+                'audio/wav',
+                [shared],
+                app('unknown-current'),
+                'permission denied'
+            ),
         ]);
 
         expect(model.defaults.kind).toBe('unread');
@@ -265,7 +281,9 @@ describe('setDefaultAppForTypes', () => {
         expect(reads).toBe(1);
         expect(result.status).toBe('failed');
         expect(result.results[0]?.actual).toBeNull();
-        expect(result.results[0]?.error).toBe('Could not read back the actual default: read denied');
+        expect(result.results[0]?.error).toBe(
+            'Could not read back the actual default: read denied'
+        );
     });
 
     it('never forwards wildcard or malformed content-type values to the writer', () => {

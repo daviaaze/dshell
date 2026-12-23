@@ -5,8 +5,8 @@ import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {Timeout} from '@shade/core/timeout';
-import ShellState from '../../state/shellState';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
+import ShellState from '../../state/shellState';
 import {isWatching, startClipboardWatcher, stopClipboardWatcher} from '../clipboardWatcher';
 import SensitiveClipboard, {copySensitiveClipboard} from '../sensitive';
 

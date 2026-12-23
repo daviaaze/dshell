@@ -19,10 +19,10 @@ import {
 import {
     actionButtons,
     hasDefaultAction,
-    notificationTextBounds,
-    notificationUrgency,
     type NotificationActionButton,
     type NotificationVariant,
+    notificationTextBounds,
+    notificationUrgency,
 } from './notificationModel';
 import {
     type NotificationSnapshot,

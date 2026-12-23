@@ -9,7 +9,7 @@ import GObject from 'gi://GObject?version=2.0';
 import type SessionLock from 'gi://Gtk4SessionLock';
 import {Process} from '@shade/core/process';
 import {Object as GObjectObject, register, signal} from 'gnim/gobject';
-import {slurpAreaScreenshot, screenshotFullscreen} from '../capture/captureFlow';
+import {screenshotFullscreen, slurpAreaScreenshot} from '../capture/captureFlow';
 import type FingerprintAuth from '../input/fingerprint';
 import AuthSession from '../session/authSession';
 import SessionLockService from '../session/sessionLockService';

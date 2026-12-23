@@ -1,5 +1,5 @@
-import {DesktopAlertPublisher} from '../notifications/systemAlerts';
 import type {AlertNotification, SystemAlert} from '../notifications/alerts';
+import {DesktopAlertPublisher} from '../notifications/systemAlerts';
 import {describe, expect, it, run} from './test-runner';
 
 const low: SystemAlert = {key: 'battery', kind: 'battery-low', percentage: 20};
@@ -35,7 +35,11 @@ describe('desktop alert replacement', () => {
             return Promise.resolve(nextId++);
         });
         await publisher.publish(low);
-        await publisher.publish({key: 'temperature', kind: 'temperature-warning', temperatureC: 80});
+        await publisher.publish({
+            key: 'temperature',
+            kind: 'temperature-warning',
+            temperatureC: 80,
+        });
         await publisher.publish(critical);
         expect(replaces).toEqual([0, 0, 10]);
     });
@@ -49,7 +53,11 @@ describe('desktop alert replacement', () => {
             return Promise.resolve(12);
         });
         let rejected = false;
-        try { await publisher.publish(low); } catch { rejected = true; }
+        try {
+            await publisher.publish(low);
+        } catch {
+            rejected = true;
+        }
         expect(rejected).toBe(true);
         await publisher.publish(critical);
         expect(replaces).toEqual([0, 0]);

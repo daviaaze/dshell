@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
-import {type Accessor, createAccessor} from 'gnim';
 import logger from '@shade/core/logger';
+import {type Accessor, createAccessor} from 'gnim';
 
 /** Seconds from `unixSeconds` to the next minute boundary: 1..60, never 0. */
 export function secondsToNextMinute(unixSeconds: number): number {

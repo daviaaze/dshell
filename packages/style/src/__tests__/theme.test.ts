@@ -5,10 +5,10 @@
 
 import {
     ACCENT_TEXT_CONTRAST_MIN,
-    type Palette,
-    Theme,
     contrastRatio,
+    type Palette,
     resolveAccentRoles,
+    Theme,
 } from '../theme';
 import {describe, expect, it, run} from './test-runner';
 

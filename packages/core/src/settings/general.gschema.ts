@@ -266,7 +266,8 @@ function notificationKeys<
         })
         .key('dnd-schedule-end-hour', 'i', {
             default: 7,
-            summary: 'Local hour when scheduled Do Not Disturb ends (equal hours disable the window)',
+            summary:
+                'Local hour when scheduled Do Not Disturb ends (equal hours disable the window)',
             range: {min: 0, max: 23},
         });
 }

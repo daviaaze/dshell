@@ -13,23 +13,39 @@ function fixture(rejectWrite = false) {
     let acquired = false;
     let daytime = true;
     const manager = {
-        get dark() { return native === Adw.ColorScheme.FORCE_DARK; },
-        get colorScheme() { return native; },
+        get dark() {
+            return native === Adw.ColorScheme.FORCE_DARK;
+        },
+        get colorScheme() {
+            return native;
+        },
         set colorScheme(value: Adw.ColorScheme) {
             native = value;
             for (const callback of handlers.values()) callback();
         },
-        connect(_signal: string, callback: () => void) { handlers.set(++id, callback); return id; },
-        disconnect(key: number) { handlers.delete(key); },
+        connect(_signal: string, callback: () => void) {
+            handlers.set(++id, callback);
+            return id;
+        },
+        disconnect(key: number) {
+            handlers.delete(key);
+        },
     };
     const generalHandlers = new Map<number, {signal: string; callback: () => void}>();
     const general = {
-        get_boolean() { return daytime; },
-        get_double() { return 0; },
-        connect(signal: string, callback: () => void) {
-            generalHandlers.set(++id, {signal, callback}); return id;
+        get_boolean() {
+            return daytime;
         },
-        disconnect(key: number) { generalHandlers.delete(key); },
+        get_double() {
+            return 0;
+        },
+        connect(signal: string, callback: () => void) {
+            generalHandlers.set(++id, {signal, callback});
+            return id;
+        },
+        disconnect(key: number) {
+            generalHandlers.delete(key);
+        },
     };
     const [preference, setPreference] = createState(DarkModes.AUTO);
     const service = new ColorScheme({
@@ -41,12 +57,23 @@ function fixture(rejectWrite = false) {
                 return !rejectWrite;
             },
         } as unknown as Gio.Settings,
-        getStyleManager() { acquired = true; return manager as unknown as Adw.StyleManager; },
+        getStyleManager() {
+            acquired = true;
+            return manager as unknown as Adw.StyleManager;
+        },
         getGtkSettings: () => null as Gtk.Settings | null,
     });
-    return {service, manager, preference, setPreference,
-        get acquired() { return acquired; },
-        init() { service.init({colorScheme: preference, setColorScheme: setPreference}); },
+    return {
+        service,
+        manager,
+        preference,
+        setPreference,
+        get acquired() {
+            return acquired;
+        },
+        init() {
+            service.init({colorScheme: preference, setColorScheme: setPreference});
+        },
         setDaytime(value: boolean) {
             daytime = value;
             for (const handler of generalHandlers.values()) {

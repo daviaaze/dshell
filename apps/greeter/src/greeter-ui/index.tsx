@@ -23,17 +23,17 @@ import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {IconNames} from '@shade/core/iconNames';
-import {bind, computed, createState, onCleanup} from 'gnim';
 import {generalSettings} from '@shade/core/settings/general.gschema';
 import {ColorScheme, DarkModes} from '@shade/services/display/colorScheme';
 import {presentPowerConfirmation} from '@shade/widgets/common/powerConfirmation';
+import {bind, computed, createState, onCleanup} from 'gnim';
 import {GreeterClock} from './clock';
 import {GreetSession} from './GreetSession';
 import {getGreeterKeyboardIndicator} from './keyboard';
 import {powerOff, reboot} from './power';
 import {PromptSubmission} from './promptSubmission';
 import {buildSessionList} from './sessions';
-import {getGreeterUsers, getLastUsername, setLastUsername, type GreeterUser} from './users';
+import {type GreeterUser, getGreeterUsers, getLastUsername, setLastUsername} from './users';
 
 export const Greeter = ({application}: {application: Gtk.Application}) => {
     const greeter = GreetSession.get_default();

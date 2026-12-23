@@ -2,8 +2,8 @@ import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
-import {Timeout} from '@shade/core/timeout';
 import {generalSettings} from '@shade/core/settings/general.gschema';
+import {Timeout} from '@shade/core/timeout';
 import type {Accessor} from 'gnim';
 import {Object as GObject, property, register} from 'gnim/gobject';
 import {

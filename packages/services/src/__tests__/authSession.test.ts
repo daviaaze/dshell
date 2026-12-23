@@ -1,9 +1,9 @@
 import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import {Object as GObjectObject, register, signal} from 'gnim/gobject';
-import AuthSession, {type AuthSessionOptions, type PasswordWorker} from '../session/authSession';
 import type FingerprintAuth from '../input/fingerprint';
-import {expect, describe, it, run} from './test-runner';
+import AuthSession, {type AuthSessionOptions, type PasswordWorker} from '../session/authSession';
+import {describe, expect, it, run} from './test-runner';
 
 type ControlledAttempt = {
     password: string;

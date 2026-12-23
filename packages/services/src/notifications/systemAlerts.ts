@@ -13,6 +13,7 @@ import {
 import SystemUsage from '../monitoring/systemUsage';
 import PowerProfiles from '../power/powerProfiles';
 import {
+    type AlertNotification,
     buildAlertNotification,
     createBatteryState,
     createBluetoothState,
@@ -20,9 +21,8 @@ import {
     decideBatteryAlerts,
     decideBluetoothAlerts,
     decideTemperatureAlert,
-    temperatureCelsius,
-    type AlertNotification,
     type SystemAlert,
+    temperatureCelsius,
 } from './alerts';
 
 const NOTIFICATION_BUS = 'org.freedesktop.Notifications';

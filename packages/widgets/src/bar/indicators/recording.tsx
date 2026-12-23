@@ -1,8 +1,8 @@
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
+import {fmtDuration} from '@shade/core/time';
 import Screenshot from '@shade/services/capture/screenshot';
 import {type Accessor, bind} from 'gnim';
-import {fmtDuration} from '@shade/core/time';
 
 export default ({vertical}: {vertical: Accessor<boolean>}) => {
     const screenshot = Screenshot.get_default();

@@ -24,8 +24,7 @@ export const ActionButton = (props: {
     <Gtk.Button
         visible={props.visible ?? true}
         cssClasses={
-            props.cssClasses ??
-            (props.destructive ? ['flat', 'destructive-action'] : ['flat'])
+            props.cssClasses ?? (props.destructive ? ['flat', 'destructive-action'] : ['flat'])
         }
         onClicked={props.onClicked}
     >

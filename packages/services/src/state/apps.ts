@@ -1,12 +1,12 @@
 import Apps from 'gi://AstalApps';
 import type Hyprland from 'gi://AstalHyprland';
+import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio?version=2.0';
+import GioUnix from 'gi://GioUnix?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
+import Gtk from 'gi://Gtk?version=4.0';
 import {defineService} from '@shade/core/define';
 import {toArray} from '@shade/core/gjsUtils';
-import Gdk from 'gi://Gdk?version=4.0';
-import Gtk from 'gi://Gtk?version=4.0';
-import GioUnix from 'gi://GioUnix?version=2.0';
 import logger from '@shade/core/logger';
 import {candidateRoots, type DesktopCandidate, pickDesktopEntry, storeRoot} from './nixApps';
 

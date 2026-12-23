@@ -1,16 +1,15 @@
-import {publishCapture} from './utils';
 import logger from '@shade/core/logger';
 import {bus} from '../bus';
 import {
     getHyprland,
     getHyprlandClientSnapshot,
-    normalizeHyprlandAddress,
     type HyprlandClientSnapshot,
+    normalizeHyprlandAddress,
 } from '../hyprland';
-import type {BoundaryGeometry, ScreenshotHandle} from './types';
 import {slurpAreaRecording, useSlurpForSelection} from './captureFlow';
 import {toGrimGeometry} from './geometry';
-import {captureBlocked, notify} from './utils';
+import type {BoundaryGeometry, ScreenshotHandle} from './types';
+import {captureBlocked, notify, publishCapture} from './utils';
 
 const ICON_ERROR = 'dialog-error-symbolic';
 const MSG_RECORDING_FAILED = 'Recording failed';

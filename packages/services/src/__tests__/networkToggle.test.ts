@@ -3,8 +3,9 @@
  * AstalNetwork (no D-Bus): absent device, kill-switch watchdog, confirmation,
  * device replacement and setter failure.
  */
-import GLib from 'gi://GLib?version=2.0';
+
 import Network from 'gi://AstalNetwork';
+import GLib from 'gi://GLib?version=2.0';
 import NetworkService from '../network/networkService';
 import {describe, expect, it, run} from './test-runner';
 

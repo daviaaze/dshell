@@ -122,11 +122,14 @@ export default class AudioController extends Object {
         });
         this.#wireDefaultProxy('speaker');
         this.notify('default-speaker');
-        this.#audioDefaultMicrophoneSignalId = this.#audio.connect('notify::default-microphone', () => {
-            this.#wireDefaultProxy('mic');
-            this.notify('default-microphone');
-            this.#wireOsd('mic');
-        });
+        this.#audioDefaultMicrophoneSignalId = this.#audio.connect(
+            'notify::default-microphone',
+            () => {
+                this.#wireDefaultProxy('mic');
+                this.notify('default-microphone');
+                this.#wireOsd('mic');
+            }
+        );
         this.#wireDefaultProxy('mic');
         this.notify('default-microphone');
         this.#audioSpeakersSignalId = this.#audio.connect('notify::speakers', () => {
@@ -144,8 +147,14 @@ export default class AudioController extends Object {
             this.notify('default-microphone');
             this.#wireOsd('mic');
         };
-        this.#audioMicrophoneAddedSignalId = this.#audio.connect('microphone-added', updateMicrophones);
-        this.#audioMicrophoneRemovedSignalId = this.#audio.connect('microphone-removed', updateMicrophones);
+        this.#audioMicrophoneAddedSignalId = this.#audio.connect(
+            'microphone-added',
+            updateMicrophones
+        );
+        this.#audioMicrophoneRemovedSignalId = this.#audio.connect(
+            'microphone-removed',
+            updateMicrophones
+        );
 
         // OSD triggers on the current default devices
         this.#wireOsd('speaker');
@@ -154,13 +163,16 @@ export default class AudioController extends Object {
 
     /** Forward default endpoint identity changes from the mutable AstalWp proxy. */
     #wireDefaultProxy(kind: 'speaker' | 'mic') {
-        const endpoint = kind === 'speaker'
-            ? this.#audio?.defaultSpeaker ?? null
-            : this.#audio?.defaultMicrophone ?? null;
-        const previous = kind === 'speaker' ? this.#speakerDefaultProxy : this.#microphoneDefaultProxy;
-        const previousSignalId = kind === 'speaker'
-            ? this.#speakerDefaultProxySignalId
-            : this.#microphoneDefaultProxySignalId;
+        const endpoint =
+            kind === 'speaker'
+                ? (this.#audio?.defaultSpeaker ?? null)
+                : (this.#audio?.defaultMicrophone ?? null);
+        const previous =
+            kind === 'speaker' ? this.#speakerDefaultProxy : this.#microphoneDefaultProxy;
+        const previousSignalId =
+            kind === 'speaker'
+                ? this.#speakerDefaultProxySignalId
+                : this.#microphoneDefaultProxySignalId;
         if (previous === endpoint) return;
 
         if (previous && previousSignalId) previous.disconnect(previousSignalId);
@@ -209,16 +221,19 @@ export default class AudioController extends Object {
         }
     }
 
-
     dispose() {
         const audio = this.#audio;
         if (audio) {
-            if (this.#audioDefaultSpeakerSignalId) audio.disconnect(this.#audioDefaultSpeakerSignalId);
-            if (this.#audioDefaultMicrophoneSignalId) audio.disconnect(this.#audioDefaultMicrophoneSignalId);
+            if (this.#audioDefaultSpeakerSignalId)
+                audio.disconnect(this.#audioDefaultSpeakerSignalId);
+            if (this.#audioDefaultMicrophoneSignalId)
+                audio.disconnect(this.#audioDefaultMicrophoneSignalId);
             if (this.#audioSpeakersSignalId) audio.disconnect(this.#audioSpeakersSignalId);
             if (this.#audioMicrophonesSignalId) audio.disconnect(this.#audioMicrophonesSignalId);
-            if (this.#audioMicrophoneAddedSignalId) audio.disconnect(this.#audioMicrophoneAddedSignalId);
-            if (this.#audioMicrophoneRemovedSignalId) audio.disconnect(this.#audioMicrophoneRemovedSignalId);
+            if (this.#audioMicrophoneAddedSignalId)
+                audio.disconnect(this.#audioMicrophoneAddedSignalId);
+            if (this.#audioMicrophoneRemovedSignalId)
+                audio.disconnect(this.#audioMicrophoneRemovedSignalId);
         }
         this.#audioDefaultSpeakerSignalId = 0;
         this.#audioDefaultMicrophoneSignalId = 0;

@@ -1,6 +1,6 @@
-import {describe, expect, it, run} from './test-runner';
-import {CompositorPort} from '../compositor/port';
 import type {BindSpec} from '@shade/compositor-model';
+import {CompositorPort} from '../compositor/port';
+import {describe, expect, it, run} from './test-runner';
 
 const bind = (id: string, keys: string): BindSpec => ({
     id,

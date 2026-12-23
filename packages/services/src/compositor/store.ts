@@ -1,14 +1,14 @@
 import GLib from 'gi://GLib?version=2.0';
-import {defineService} from '@shade/core/define';
-import {readFile} from '@shade/core/file';
-import logger from '@shade/core/logger';
 import {
-    resolveUserConfig,
     type BindSpec,
     type CompositorSeed,
+    resolveUserConfig,
     type UserConfig,
 } from '@shade/compositor-model';
 import {CompositorConfigStore} from '@shade/compositor-model/store';
+import {defineService} from '@shade/core/define';
+import {readFile} from '@shade/core/file';
+import logger from '@shade/core/logger';
 import {Object as GObject, property, register} from 'gnim/gobject';
 import {configPaths, loadUserConfig, persistUserSettings, requireUserConfig} from './configFile';
 import {CompositorPort} from './port';

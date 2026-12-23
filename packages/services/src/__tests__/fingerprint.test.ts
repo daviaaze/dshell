@@ -157,13 +157,7 @@ describe('FingerprintAuth operation lifecycle', () => {
         pendingClaim.complete();
         await nextVerify;
 
-        expect(device.methods).toEqual([
-            'Claim',
-            'VerifyStop',
-            'Release',
-            'Claim',
-            'VerifyStart',
-        ]);
+        expect(device.methods).toEqual(['Claim', 'VerifyStop', 'Release', 'Claim', 'VerifyStart']);
         const stopCall = device.waitForCall('VerifyStop');
         const releaseCall = device.waitForCall('Release');
         fingerprint.stop();

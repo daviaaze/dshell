@@ -1,7 +1,7 @@
-import GObject from 'gi://GObject?version=2.0';
 import Network from 'gi://AstalNetwork';
-import NM from 'gi://NM?version=1.0';
+import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import NM from 'gi://NM?version=1.0';
 import {type Accessor, computed, createState, For, onCleanup} from 'gnim';
 import {preserveRowParents} from '../preserveRowParents';
 import ApRow from './apRow';

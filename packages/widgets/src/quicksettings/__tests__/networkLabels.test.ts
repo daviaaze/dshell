@@ -1,4 +1,5 @@
 import type NM from 'gi://NM?version=1.0';
+import {describe, expect, it, run} from '../../__tests__/test-runner';
 import {
     HIDDEN_NETWORK_LABEL,
     OPEN_NETWORK_LABEL,
@@ -6,7 +7,6 @@ import {
     snapshotNMAccessPoint,
     ssidOf,
 } from '../network/utils';
-import {describe, expect, it, run} from '../../__tests__/test-runner';
 
 function accessPoint(ssid: string | null, rsnFlags = 0, flags = 0): NM.AccessPoint {
     return {

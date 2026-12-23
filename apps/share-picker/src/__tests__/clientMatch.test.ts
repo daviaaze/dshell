@@ -122,9 +122,9 @@ describe('getWindowCaptureId', () => {
     it('rejects empty, oversized, and non-printable protocol IDs', () => {
         const window = xdph('kitty', 'one', '0xa');
         for (const stableId of ['', 'a'.repeat(33), 'abc\n', 'á', '\u0000']) {
-            expect(
-                getWindowCaptureId(window, [{...client('0xa', 'kitty', 'one'), stableId}])
-            ).toBe(null);
+            expect(getWindowCaptureId(window, [{...client('0xa', 'kitty', 'one'), stableId}])).toBe(
+                null
+            );
         }
     });
 });

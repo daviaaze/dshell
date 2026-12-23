@@ -1,9 +1,9 @@
 import Adw from 'gi://Adw?version=1';
-import Gtk from 'gi://Gtk?version=4.0';
 import type Wireplumber from 'gi://AstalWp';
-import {bind, computed, effect, With} from 'gnim';
+import Gtk from 'gi://Gtk?version=4.0';
 import AudioController from '@shade/services/audio/audioController';
 import AppMixer from '@shade/services/audio/mixer';
+import {bind, computed, effect, With} from 'gnim';
 import AppMixerControls from '../quicksettings/appMixer';
 
 function EndpointControls({
@@ -18,8 +18,11 @@ function EndpointControls({
     const volume = bind(endpoint, 'volume');
     const description = bind(endpoint, 'description');
     const endpointName = bind(endpoint, 'name');
-    const name = computed(() =>
-        description() || endpointName() || (kind === 'output' ? 'Dispositivo de saída' : 'Microfone')
+    const name = computed(
+        () =>
+            description() ||
+            endpointName() ||
+            (kind === 'output' ? 'Dispositivo de saída' : 'Microfone')
     );
     let restoringMute = false;
 
@@ -32,12 +35,14 @@ function EndpointControls({
             <Adw.ActionRow title={kind === 'output' ? 'Volume de saída' : 'Volume do microfone'}>
                 <Gtk.Scale
                     orientation={Gtk.Orientation.HORIZONTAL}
-                    adjustment={new Gtk.Adjustment({
-                        value: endpoint.volume,
-                        lower: 0,
-                        upper: 1,
-                        stepIncrement: 0.05,
-                    })}
+                    adjustment={
+                        new Gtk.Adjustment({
+                            value: endpoint.volume,
+                            lower: 0,
+                            upper: 1,
+                            stepIncrement: 0.05,
+                        })
+                    }
                     ref={(scale) => {
                         effect(() => scale.set_value(volume()));
                     }}
@@ -55,7 +60,11 @@ function EndpointControls({
             </Adw.ActionRow>
             <Adw.SwitchRow
                 title={kind === 'output' ? 'Silenciar saída' : 'Silenciar microfone'}
-                subtitle={kind === 'output' ? 'Silencia o dispositivo selecionado.' : 'Silencia o microfone selecionado.'}
+                subtitle={
+                    kind === 'output'
+                        ? 'Silencia o dispositivo selecionado.'
+                        : 'Silencia o microfone selecionado.'
+                }
                 active={muted}
                 onNotifyActive={(self) => {
                     if (restoringMute || self.active === endpoint.mute) return;
@@ -80,7 +89,10 @@ export default () => {
 
     return (
         <>
-            <Adw.PreferencesGroup title="Saída de som" description="Dispositivo padrão, volume e silenciar.">
+            <Adw.PreferencesGroup
+                title="Saída de som"
+                description="Dispositivo padrão, volume e silenciar."
+            >
                 <With value={defaultSpeaker}>
                     {(endpoint) =>
                         endpoint ? (
@@ -113,14 +125,16 @@ export default () => {
                 description="Fluxos de áudio ativos e controles do mixer."
             >
                 <With value={mixerStreams}>
-                    {(streams) => streams.length > 0 ? (
-                        <AppMixerControls />
-                    ) : (
-                        <Adw.ActionRow
-                            title="Nenhum aplicativo reproduzindo áudio"
-                            subtitle="Os fluxos ativos aparecerão aqui com seus controles."
-                        />
-                    )}
+                    {(streams) =>
+                        streams.length > 0 ? (
+                            <AppMixerControls />
+                        ) : (
+                            <Adw.ActionRow
+                                title="Nenhum aplicativo reproduzindo áudio"
+                                subtitle="Os fluxos ativos aparecerão aqui com seus controles."
+                            />
+                        )
+                    }
                 </With>
             </Adw.PreferencesGroup>
         </>

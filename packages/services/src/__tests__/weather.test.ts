@@ -7,6 +7,8 @@
  */
 import GLib from 'gi://GLib?version=2.0';
 import type GWeather from 'gi://GWeather?version=4.0';
+import type {Coordinates} from '../location/geolocation';
+import Weather from '../location/weather';
 import {
     formatTemp,
     isDaytime,
@@ -14,10 +16,8 @@ import {
     sunAngle,
     windDirectionLabel,
 } from '../location/weatherUtils';
-import type {Coordinates} from '../location/geolocation';
 import {describe, expect, it, run} from './test-runner';
 
-import Weather from '../location/weather';
 type WeatherOptions = NonNullable<ConstructorParameters<typeof Weather>[0]>;
 
 class FakeInfo {

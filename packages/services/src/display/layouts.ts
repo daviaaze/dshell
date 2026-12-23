@@ -1,19 +1,18 @@
 import type Cairo from 'gi://cairo?version=1.0';
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
+import {migrateLegacyLayoutStore} from '@shade/compositor-model';
 import {defineService} from '@shade/core/define';
 import {readFile, writeFile} from '@shade/core/file';
 import logger from '@shade/core/logger';
-import {migrateLegacyLayoutStore} from '@shade/compositor-model';
 import {Object as GObject, property, register, signal} from 'gnim/gobject';
-import {CompositorPort} from '../compositor/port';
 import {configPaths} from '../compositor/configFile';
-import {sendNotification} from '../notifications/send';
+import {CompositorPort} from '../compositor/port';
 import {getHyprland} from '../hyprland';
+import {sendNotification} from '../notifications/send';
 import {monitorsSettings} from '../settings/monitors.gschema';
 import ShellState from '../state/shellState';
 import type {DisplayMode} from './modes';
-import type {Layout, MonitorSpec, OutputInfo} from './types';
 import {
     buildDisplayMode,
     detectDisplayMode,
@@ -22,6 +21,7 @@ import {
     resolveAutoRightPositions,
     setLayoutOutputEnabled,
 } from './modes';
+import type {Layout, MonitorSpec, OutputInfo} from './types';
 
 export interface LayoutServiceSignalSignatures extends GObject.SignalSignatures {
     'mode-chooser-requested': LayoutService['modeChooserRequested'];

@@ -1,5 +1,5 @@
-import Astal from 'gi://Astal?version=4.0';
 import type Adw from 'gi://Adw?version=1';
+import Astal from 'gi://Astal?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import {render} from '@gnim-js/gtk4';
 import {
@@ -10,9 +10,9 @@ import {
     type WidgetDef,
 } from '@shade/core/define';
 import logger, {perf} from '@shade/core/logger';
+import {Process} from '@shade/core/process';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {initSettingsRoot} from '@shade/core/settingsRegistry';
-import {Process} from '@shade/core/process';
 import ShellState from '@shade/services/state/shellState';
 import {SHELL_SURFACE_CLASS} from './common/surface';
 

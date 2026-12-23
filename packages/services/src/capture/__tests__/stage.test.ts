@@ -2,9 +2,9 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import {Process} from '@shade/core/process';
+import {describe, expect, it, run} from '../../__tests__/test-runner';
 import {bus} from '../../bus';
 import ShellState from '../../state/shellState';
-import {describe, expect, it, run} from '../../__tests__/test-runner';
 import Screenshot from '../screenshot';
 import {Stage} from '../stage';
 

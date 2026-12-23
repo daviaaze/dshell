@@ -46,9 +46,15 @@ type Settings = ReturnType<typeof generalSettings>;
 
 /** The shell preloads GTK4 layer-shell; canberra-gtk-play is a GTK3 executable. */
 export function soundProcessPreload(inherited: string | null): string | null {
-    return inherited?.split(/[\s:]+/).filter((entry) =>
-        entry.length > 0 && !/(^|\/)libgtk4-layer-shell\.so(?:\.\d+)*$/.test(entry)
-    ).join(':') || null;
+    return (
+        inherited
+            ?.split(/[\s:]+/)
+            .filter(
+                (entry) =>
+                    entry.length > 0 && !/(^|\/)libgtk4-layer-shell\.so(?:\.\d+)*$/.test(entry)
+            )
+            .join(':') || null
+    );
 }
 
 /** Sanitize only this child: do not change the GTK4 shell's process environment. */
@@ -67,11 +73,14 @@ export function spawnSoundProcess(argv: string[]): Promise<string> {
             if (child.get_successful()) {
                 resolve(output ?? '');
             } else {
-                const status = child.get_if_signaled() ? `signal ${child.get_term_sig()}`
+                const status = child.get_if_signaled()
+                    ? `signal ${child.get_term_sig()}`
                     : `status ${child.get_exit_status()}`;
                 reject(new Error(error?.trim() || `Sound process terminated with ${status}`));
             }
-        } catch (error) { reject(error); }
+        } catch (error) {
+            reject(error);
+        }
     });
     return promise;
 }
@@ -100,14 +109,26 @@ export class SoundPlayer {
         if (!policy.enabled || policy.dnd || !policy[SOUND_CATEGORIES[soundId]]) return;
         const now = this.runtime.now();
         const category = SOUND_CATEGORIES[soundId];
-        const interval = category === 'bluetooth' ? 1000
-            : category === 'capture' || category === 'power' ? 300 : category === 'volume' ? 80 : 0;
+        const interval =
+            category === 'bluetooth'
+                ? 1000
+                : category === 'capture' || category === 'power'
+                  ? 300
+                  : category === 'volume'
+                    ? 80
+                    : 0;
         if (now - (this.#lastPlay.get(soundId) ?? -Infinity) < interval) return;
         if (!this.runtime.available()) return;
         try {
             const file = BUNDLED_SOUNDS[soundId];
-            const argv = file === undefined ? ['canberra-gtk-play', '--id', soundId]
-                : ['canberra-gtk-play', '--file', GLib.build_filenamev([this.datadir, 'shade-shell', 'sounds', file])];
+            const argv =
+                file === undefined
+                    ? ['canberra-gtk-play', '--id', soundId]
+                    : [
+                          'canberra-gtk-play',
+                          '--file',
+                          GLib.build_filenamev([this.datadir, 'shade-shell', 'sounds', file]),
+                      ];
             this.runtime.spawn(argv).catch((error) => this.runtime.failed(error));
             this.#lastPlay.set(soundId, now);
         } catch (error) {
@@ -128,8 +149,12 @@ export class NotificationSoundTracker {
         const seen = this.#seen.has(id);
         this.#seen.add(id);
         const name = appName.toLowerCase();
-        return !seen && !replaced && name !== 'shade'
-            && !ignoredApps.some((ignored) => ignored.toLowerCase() === name);
+        return (
+            !seen &&
+            !replaced &&
+            name !== 'shade' &&
+            !ignoredApps.some((ignored) => ignored.toLowerCase() === name)
+        );
     }
 
     remove(id: number): void {
@@ -184,23 +209,40 @@ export default class SoundAlertService extends GObject {
         if (this.#settings) return;
         this.#settings = settings;
         this.enabled = settings.soundAlertsEnabled();
-        this.#unsubscribers.push(settings.soundAlertsEnabled.subscribe(() => {
-            this.enabled = settings.soundAlertsEnabled();
-        }));
+        this.#unsubscribers.push(
+            settings.soundAlertsEnabled.subscribe(() => {
+                this.enabled = settings.soundAlertsEnabled();
+            })
+        );
 
-        for (const event of ['capture:screenshot', 'capture:screenshot:area', 'capture:screenshot:overlay'] as const) {
+        for (const event of [
+            'capture:screenshot',
+            'capture:screenshot:area',
+            'capture:screenshot:overlay',
+        ] as const) {
             this.#unsubscribers.push(bus.on(event, () => this.play('screen-capture')));
         }
-        for (const event of ['capture:record', 'capture:record:area', 'capture:record:window', 'capture:record:output'] as const) {
+        for (const event of [
+            'capture:record',
+            'capture:record:area',
+            'capture:record:window',
+            'capture:record:output',
+        ] as const) {
             this.#unsubscribers.push(bus.on(event, () => this.play('service-login')));
         }
         this.#unsubscribers.push(bus.on('shell:lockscreen', () => this.play('screen-lock')));
         const shell = ServiceRegistry.get_default().resolve<ShellState>('ShellState');
-        this.#connections.push({source: shell, id: shell.connect('notify', (_source, pspec) => {
-            if (pspec.get_name() === 'screenlocked' && !shell.screenlocked) this.play('screen-unlock');
-        })});
+        this.#connections.push({
+            source: shell,
+            id: shell.connect('notify', (_source, pspec) => {
+                if (pspec.get_name() === 'screenlocked' && !shell.screenlocked)
+                    this.play('screen-unlock');
+            }),
+        });
 
-        this.#unsubscribers.push(SystemAlertService.get_default().onAlert((alert) => this.#systemAlert(alert)));
+        this.#unsubscribers.push(
+            SystemAlertService.get_default().onAlert((alert) => this.#systemAlert(alert))
+        );
         this.#unsubscribers.push(onNotifdRecovered(() => this.#connectNotifd()));
         this.#notifdIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this.#notifdIdle = 0;
@@ -208,9 +250,12 @@ export default class SoundAlertService extends GObject {
             return GLib.SOURCE_REMOVE;
         });
         const audio = ServiceRegistry.get_default().resolve<AudioController>('AudioController');
-        this.#connections.push({source: audio, id: audio.connect('notify', (_source, pspec) => {
-            if (pspec.get_name() === 'default-speaker') this.#wireVolume(audio.defaultSpeaker);
-        })});
+        this.#connections.push({
+            source: audio,
+            id: audio.connect('notify', (_source, pspec) => {
+                if (pspec.get_name() === 'default-speaker') this.#wireVolume(audio.defaultSpeaker);
+            }),
+        });
         this.#wireVolume(audio.defaultSpeaker);
     }
 
@@ -237,17 +282,38 @@ export default class SoundAlertService extends GObject {
     }
 
     #systemAlert(alert: SystemAlert): void {
-        if (this.#settings?.notificationIgnoredApps().some((name) => name.toLowerCase() === 'shade')) return;
+        if (
+            this.#settings?.notificationIgnoredApps().some((name) => name.toLowerCase() === 'shade')
+        )
+            return;
         switch (alert.kind) {
-            case 'battery-low': this.play('bomb-arming'); break;
-            case 'bluetooth-battery-low': this.play('battery-low'); break;
-            case 'battery-critical': this.play('bomb-armed'); break;
-            case 'power-plug': this.play('power-plug'); break;
-            case 'power-unplug': this.play('power-unplug'); break;
-            case 'bluetooth-connected': this.play('device-added'); break;
-            case 'bluetooth-disconnected': this.play('device-removed'); break;
-            case 'temperature-warning': this.play('dialog-warning'); break;
-            case 'temperature-critical': this.play('dialog-error'); break;
+            case 'battery-low':
+                this.play('bomb-arming');
+                break;
+            case 'bluetooth-battery-low':
+                this.play('battery-low');
+                break;
+            case 'battery-critical':
+                this.play('bomb-armed');
+                break;
+            case 'power-plug':
+                this.play('power-plug');
+                break;
+            case 'power-unplug':
+                this.play('power-unplug');
+                break;
+            case 'bluetooth-connected':
+                this.play('device-added');
+                break;
+            case 'bluetooth-disconnected':
+                this.play('device-removed');
+                break;
+            case 'temperature-warning':
+                this.play('dialog-warning');
+                break;
+            case 'temperature-critical':
+                this.play('dialog-error');
+                break;
         }
     }
 
@@ -259,13 +325,24 @@ export default class SoundAlertService extends GObject {
         if (!notifd) return;
         this.#notifd = notifd;
         this.#notifications.seed(notifd.get_notifications().map((notification) => notification.id));
-        this.#notifdHandlers.push(notifd.connect('notified', (_daemon, id, replaced) => {
-            const notification = notifd.get_notification(id);
-            if (notification && this.#notifications.shouldPlay(
-                id, notification.appName ?? '', replaced, this.#settings?.notificationIgnoredApps() ?? []
-            )) this.play('message-new-instant');
-        }));
-        this.#notifdHandlers.push(notifd.connect('resolved', (_daemon, id) => this.#notifications.remove(id)));
+        this.#notifdHandlers.push(
+            notifd.connect('notified', (_daemon, id, replaced) => {
+                const notification = notifd.get_notification(id);
+                if (
+                    notification &&
+                    this.#notifications.shouldPlay(
+                        id,
+                        notification.appName ?? '',
+                        replaced,
+                        this.#settings?.notificationIgnoredApps() ?? []
+                    )
+                )
+                    this.play('message-new-instant');
+            })
+        );
+        this.#notifdHandlers.push(
+            notifd.connect('resolved', (_daemon, id) => this.#notifications.remove(id))
+        );
     }
 
     #disconnectNotifd(): void {
@@ -277,7 +354,8 @@ export default class SoundAlertService extends GObject {
 
     #wireVolume(endpoint: Wireplumber.Endpoint | null): void {
         if (endpoint === this.#volumeEndpoint) return;
-        if (this.#volumeEndpoint && this.#volumeHandler) this.#volumeEndpoint.disconnect(this.#volumeHandler);
+        if (this.#volumeEndpoint && this.#volumeHandler)
+            this.#volumeEndpoint.disconnect(this.#volumeHandler);
         this.#volumeEndpoint = endpoint;
         this.#volumeHandler = 0;
         if (!endpoint) return;
@@ -297,7 +375,8 @@ export default class SoundAlertService extends GObject {
     #canberraUsable(): boolean {
         if (this.#canberraAvailable === null) {
             this.#canberraAvailable = GLib.find_program_in_path('canberra-gtk-play') !== null;
-            if (!this.#canberraAvailable) logger.warn('sound', 'canberra-gtk-play not found — sound alerts disabled');
+            if (!this.#canberraAvailable)
+                logger.warn('sound', 'canberra-gtk-play not found — sound alerts disabled');
         }
         return this.#canberraAvailable;
     }
@@ -315,6 +394,9 @@ export default class SoundAlertService extends GObject {
     }
 }
 
-defineService({name: 'SoundAlerts', service: SoundAlertService.get_default(),
+defineService({
+    name: 'SoundAlerts',
+    service: SoundAlertService.get_default(),
     dependsOn: ['SystemAlerts', 'DndService', 'ShellState', 'AudioController'],
-    initArgs: () => [generalSettings()]});
+    initArgs: () => [generalSettings()],
+});

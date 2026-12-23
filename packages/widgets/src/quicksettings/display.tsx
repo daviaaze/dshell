@@ -2,15 +2,15 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import logger from '@shade/core/logger';
 import LayoutService from '@shade/services/display/layouts';
 import type {DisplayMode} from '@shade/services/display/modes';
 import type {OutputInfo} from '@shade/services/display/types';
 import Clock from '@shade/services/time/clock';
 import {type Accessor, bind, computed, createState, effect, For, onCleanup, With} from 'gnim';
-import logger from '@shade/core/logger';
-import {errorMessage} from '../settings/errorMessage';
 import {setAccessibleName} from '../common/iconButton';
 import {QuickControlButton} from '../common/quickControlButton';
+import {errorMessage} from '../settings/errorMessage';
 
 const SPACING = 12;
 

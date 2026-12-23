@@ -26,10 +26,7 @@ describe('Quick Settings height budget', () => {
         expect(contentHeight).toBe(726);
         expect(Math.max(0, contentHeight - quickSettingsContentHeight(home))).toBe(27);
         expect(
-            Math.max(
-                0,
-                contentHeight - quickSettingsContentHeight({...home, monitorHeight: 900})
-            )
+            Math.max(0, contentHeight - quickSettingsContentHeight({...home, monitorHeight: 900}))
         ).toBe(0);
     });
 

@@ -1,10 +1,10 @@
-import {initSettingsRoot} from '@shade/core/settingsRegistry';
 import {Process} from '@shade/core/process';
+import {initSettingsRoot} from '@shade/core/settingsRegistry';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
 import ShellState from '../../state/shellState';
 import {Recorder} from '../recorder';
 import Screenshot from '../screenshot';
-import {observeCapture, publishCapture, type CaptureUpdate} from '../utils';
+import {type CaptureUpdate, observeCapture, publishCapture} from '../utils';
 
 initSettingsRoot();
 

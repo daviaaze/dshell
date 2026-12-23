@@ -51,7 +51,8 @@ function readEntry(filePath: string): EntryReadResult {
             throw new Error('The startup entry has no [Desktop Entry] group.');
         }
         const [keys] = keyFile.get_keys(DESKTOP_ENTRY_GROUP);
-        const enabled = !keys.includes('Hidden') || !keyFile.get_boolean(DESKTOP_ENTRY_GROUP, 'Hidden');
+        const enabled =
+            !keys.includes('Hidden') || !keyFile.get_boolean(DESKTOP_ENTRY_GROUP, 'Hidden');
         const filename = GLib.path_get_basename(filePath).replace(/\.desktop$/, '');
         const name = keys.includes('Name')
             ? keyFile.get_locale_string(DESKTOP_ENTRY_GROUP, 'Name', null) || filename
@@ -143,7 +144,11 @@ export function setAutostartEnabled(
     const actual = readEntry(entry.filePath);
     if (!actual.ok) {
         const readError = `The startup setting could not be confirmed: ${actual.issue.message}`;
-        return {ok: false, enabled: null, error: writeError ? `${writeError}\n${readError}` : readError};
+        return {
+            ok: false,
+            enabled: null,
+            error: writeError ? `${writeError}\n${readError}` : readError,
+        };
     }
     if (writeError !== null) return {ok: false, enabled: actual.entry.enabled, error: writeError};
     if (actual.entry.enabled !== enabled) {

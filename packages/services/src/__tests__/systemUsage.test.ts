@@ -1,14 +1,14 @@
 import GLib from 'gi://GLib?version=2.0';
 import SystemUsage, {
+    calculateCoreUsage,
     DEFAULT_USAGE_OPTIONS,
     deepEqual,
-    calculateCoreUsage,
+    type ProcessUsage,
     parseCpuCounters,
     parseCpuInfo,
     parseMemoryDetails,
     parseNetworkCounters,
     sortProcesses,
-    type ProcessUsage,
 } from '../monitoring/systemUsage';
 import {describe, expect, it, run} from './test-runner';
 

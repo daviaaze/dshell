@@ -7,6 +7,7 @@ import NM from 'gi://NM?version=1.0';
 import {toArray} from '@shade/core/gjsUtils';
 import logger from '@shade/core/logger';
 import {type Accessor, bind, computed, createState, For, onCleanup, With} from 'gnim';
+import {slicedBox} from '../common/lazyBuilder';
 import ApList from '../quicksettings/network/apList';
 import {
     deleteConnectionAsync,
@@ -16,7 +17,6 @@ import {
 } from '../quicksettings/network/utils';
 import {confirmForgetNetwork, showConnectionEditor} from './connectionEditor';
 import {showHiddenNetworkDialog} from './hiddenNetworkDialog';
-import {slicedBox} from '../common/lazyBuilder';
 
 const NET_ICON_PREFIX = 16;
 const NET_ICON_SUFFIX = 14;

@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
+import logger from '@shade/core/logger';
 import LayoutService from '@shade/services/display/layouts';
 import {
     type DisplayMode,
@@ -9,10 +10,9 @@ import {
 } from '@shade/services/display/modes';
 import type {Layout, OutputInfo} from '@shade/services/display/types';
 import {monitorsSettings} from '@shade/services/settings/monitors.gschema';
-import logger from '@shade/core/logger';
-import {errorMessage} from './errorMessage';
 import {type Accessor, bind, computed, createState, For, onCleanup} from 'gnim';
 import {slicedBox} from '../common/lazyBuilder';
+import {errorMessage} from './errorMessage';
 
 type Point = {x: number; y: number};
 type MonitorSpec = Layout['monitors'][number];

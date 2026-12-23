@@ -156,20 +156,13 @@ export default class FingerprintAuth extends Object {
     ): Promise<GLib.Variant> {
         const {promise, resolve, reject} = Promise.withResolvers<GLib.Variant>();
         try {
-            proxy.call(
-                method,
-                parameters,
-                Gio.DBusCallFlags.NONE,
-                timeoutMs,
-                null,
-                (_, result) => {
-                    try {
-                        resolve(proxy.call_finish(result));
-                    } catch (e) {
-                        reject(e);
-                    }
+            proxy.call(method, parameters, Gio.DBusCallFlags.NONE, timeoutMs, null, (_, result) => {
+                try {
+                    resolve(proxy.call_finish(result));
+                } catch (e) {
+                    reject(e);
                 }
-            );
+            });
         } catch (e) {
             reject(e);
         }
@@ -182,9 +175,7 @@ export default class FingerprintAuth extends Object {
 
     #isCurrentGeneration(generation: number, proxy: Gio.DBusProxy) {
         return (
-            !this.#disposed &&
-            this.#verifyGeneration === generation &&
-            this.#deviceProxy === proxy
+            !this.#disposed && this.#verifyGeneration === generation && this.#deviceProxy === proxy
         );
     }
 
@@ -256,18 +247,15 @@ export default class FingerprintAuth extends Object {
             proxy,
             signalId: 0,
         };
-        verification.signalId = proxy.connect(
-            'g-signal',
-            (_proxy, _sender, signalName, params) => {
-                if (!this.#isActiveVerification(verification) || signalName !== 'VerifyStatus') {
-                    return;
-                }
-                const status = params.get_child_value(0).get_string()[0];
-                const done = params.get_child_value(1).get_boolean();
-                this.statusChanged(status);
-                if (done) this.#handleVerifyDone(verification, status);
+        verification.signalId = proxy.connect('g-signal', (_proxy, _sender, signalName, params) => {
+            if (!this.#isActiveVerification(verification) || signalName !== 'VerifyStatus') {
+                return;
             }
-        );
+            const status = params.get_child_value(0).get_string()[0];
+            const done = params.get_child_value(1).get_boolean();
+            this.statusChanged(status);
+            if (done) this.#handleVerifyDone(verification, status);
+        });
         this.#activeVerification = verification;
         return verification;
     }
@@ -322,25 +310,15 @@ export default class FingerprintAuth extends Object {
         void cleanup.catch((e) => this.#cleanupFailed(e));
     }
 
-    #scheduleRetry(
-        generation: number,
-        proxy: Gio.DBusProxy,
-        cleanup: Promise<void>
-    ) {
+    #scheduleRetry(generation: number, proxy: Gio.DBusProxy, cleanup: Promise<void>) {
         void cleanup
             .then(() => {
-                if (
-                    !this.#isCurrentGeneration(generation, proxy) ||
-                    this.#state !== 'idle'
-                ) {
+                if (!this.#isCurrentGeneration(generation, proxy) || this.#state !== 'idle') {
                     return;
                 }
                 this.#retrySource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
                     this.#retrySource = 0;
-                    if (
-                        this.#isCurrentGeneration(generation, proxy) &&
-                        this.#state === 'idle'
-                    ) {
+                    if (this.#isCurrentGeneration(generation, proxy) && this.#state === 'idle') {
                         this.start();
                     }
                     return GLib.SOURCE_REMOVE;
@@ -430,12 +408,7 @@ export default class FingerprintAuth extends Object {
 
             this.#setState('verifying');
             const verification = this.#connectVerification(generation, proxy);
-            await this.#call(
-                proxy,
-                'VerifyStart',
-                GLib.Variant.new('(s)', ['']),
-                DBUS_TIMEOUT_MS
-            );
+            await this.#call(proxy, 'VerifyStart', GLib.Variant.new('(s)', ['']), DBUS_TIMEOUT_MS);
             if (!this.#isActiveVerification(verification)) return;
         }).catch((e) => {
             if (!this.#isCurrentGeneration(generation, proxy)) return;

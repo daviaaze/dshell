@@ -8,8 +8,8 @@
 import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import {
-    GreetSession,
     type GreetAuthResponse,
+    GreetSession,
     type GreetSessionBackend,
 } from '../greeter-ui/GreetSession';
 import {discoverSessions, parseExec} from '../greeter-ui/sessions';

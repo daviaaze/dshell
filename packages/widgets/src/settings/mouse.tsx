@@ -1,12 +1,12 @@
 import Adw from 'gi://Adw?version=1';
-import {type Debounced, debounce} from '@shade/core/timer';
 import Gtk from 'gi://Gtk?version=4.0';
 import logger from '@shade/core/logger';
-import Touchpad from '@shade/services/input/touchpad';
+import {type Debounced, debounce} from '@shade/core/timer';
 import {CompositorPort} from '@shade/services/compositor/port';
+import Touchpad from '@shade/services/input/touchpad';
 import {bind, createState} from 'gnim';
-import {errorMessage} from './errorMessage';
 import {createEchoGuard} from './echoGuard';
+import {errorMessage} from './errorMessage';
 
 export function normalizeHyprOptionKey(key: string): string {
     return key.replaceAll(':', '.').replaceAll('-', '_');

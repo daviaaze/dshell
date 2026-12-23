@@ -1,6 +1,6 @@
 import {Process} from '@shade/core/process';
-import ShellState from '../../state/shellState';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
+import ShellState from '../../state/shellState';
 import {captureGeometryLive, screenshotFullscreen, slurpAreaScreenshot} from '../captureFlow';
 import Screenshot from '../screenshot';
 

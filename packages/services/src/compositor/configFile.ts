@@ -1,11 +1,11 @@
 import GLib from 'gi://GLib?version=2.0';
-import {readFile, writeFile} from '@shade/core/file';
 import {
+    type CompositorSeed,
     migrateLegacyLayoutStore,
     resolveUserConfig,
-    type CompositorSeed,
     type UserConfig,
 } from '@shade/compositor-model';
+import {readFile, writeFile} from '@shade/core/file';
 
 export interface CompositorConfigPaths {
     seed: string;

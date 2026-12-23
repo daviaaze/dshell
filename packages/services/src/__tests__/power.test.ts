@@ -3,9 +3,8 @@
  */
 
 import Inhibit from '../power/inhibit';
-import {describe, expect, it, run} from './test-runner';
-
 import {logoutCurrentSession} from '../power/sessionControl';
+import {describe, expect, it, run} from './test-runner';
 
 describe('logoutCurrentSession', () => {
     it('terminates only the requested session', async () => {

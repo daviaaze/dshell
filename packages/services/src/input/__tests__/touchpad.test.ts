@@ -1,8 +1,8 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import {Process} from '@shade/core/process';
-import {bus} from '../../bus';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
+import {bus} from '../../bus';
 import Touchpad from '../touchpad';
 
 class Grabber {

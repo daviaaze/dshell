@@ -33,25 +33,35 @@ export class BluetoothBatteryReader {
                 this.#proxies.set(path, proxy);
             }
             const percentage = proxy.percentage();
-            return percentage !== null && Number.isFinite(percentage)
-                && percentage >= 0 && percentage <= 100 ? percentage : null;
+            return percentage !== null &&
+                Number.isFinite(percentage) &&
+                percentage >= 0 &&
+                percentage <= 100
+                ? percentage
+                : null;
         } catch {
             return null;
         }
     }
 
     retain(devices: readonly unknown[]): void {
-        const current = new Set(devices.map((device) =>
-            device && typeof device === 'object' ? this.#path(device as BatteryDevice) : null
-        ));
+        const current = new Set(
+            devices.map((device) =>
+                device && typeof device === 'object' ? this.#path(device as BatteryDevice) : null
+            )
+        );
         for (const path of this.#proxies.keys()) {
             if (!current.has(path)) this.#proxies.delete(path);
         }
     }
 
     #path(device: BatteryDevice): string | null {
-        if (!device.adapter || !/^\/org\/bluez\/hci\d+$/.test(device.adapter)
-            || !device.address || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.address)) {
+        if (
+            !device.adapter ||
+            !/^\/org\/bluez\/hci\d+$/.test(device.adapter) ||
+            !device.address ||
+            !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(device.address)
+        ) {
             return null;
         }
         return `${device.adapter}/dev_${device.address.replaceAll(':', '_')}`;

@@ -302,7 +302,6 @@ describe('Hypridle init', () => {
         expect(starts).toBe(0);
     });
 
-
     it('guards against double-init', () => {
         const h = Hypridle.get_default();
         // Already initialized from previous test — init should skip

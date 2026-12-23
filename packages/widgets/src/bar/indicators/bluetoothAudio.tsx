@@ -1,10 +1,10 @@
-import type {Accessor} from 'gnim';
 import Bluetooth from 'gi://AstalBluetooth';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {cleanupNode, connectFor} from '@shade/core/connectFor';
 import {getDeviceBatteryPercentage} from '@shade/services/monitoring/bluetoothBattery';
 import {barSettings} from '@shade/services/settings/bar.gschema';
+import type {Accessor} from 'gnim';
 import {computed, createState, effect, onCleanup} from 'gnim';
 
 const ICON_MAP: Record<string, string> = {

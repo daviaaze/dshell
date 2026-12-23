@@ -5,14 +5,22 @@ import {getRegisteredSchema} from '@shade/core/settingsRegistry';
 import {describe, expect, it, run} from './test-runner';
 
 // scripts/test.sh compiles the current schema into an isolated, memory-backed source.
-const schema = Gio.SettingsSchemaSource.get_default()!.lookup(getRegisteredSchema('general').id, true)!;
+const schema = Gio.SettingsSchemaSource.get_default()!.lookup(
+    getRegisteredSchema('general').id,
+    true
+)!;
 
 describe('system alert settings defaults and ranges', () => {
     it('enables each visual family and interaction sound except opt-in volume feedback', () => {
         for (const name of [
-            'alert-battery-enabled', 'alert-power-enabled', 'alert-temperature-enabled',
-            'alert-bluetooth-enabled', 'alert-bluetooth-battery-enabled',
-            'sound-alert-power', 'sound-alert-bluetooth', 'sound-alert-temperature',
+            'alert-battery-enabled',
+            'alert-power-enabled',
+            'alert-temperature-enabled',
+            'alert-bluetooth-enabled',
+            'alert-bluetooth-battery-enabled',
+            'sound-alert-power',
+            'sound-alert-bluetooth',
+            'sound-alert-temperature',
         ]) {
             expect(schema.get_key(name).get_default_value().get_boolean()).toBe(true);
         }

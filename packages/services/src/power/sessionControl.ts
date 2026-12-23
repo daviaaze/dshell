@@ -1,12 +1,12 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
+import {defineService} from '@shade/core/define';
+import {callDBus} from '@shade/core/gio';
 import logger from '@shade/core/logger';
 import {Process} from '@shade/core/process';
 import {Object, register} from 'gnim/gobject';
-import {callDBus} from '@shade/core/gio';
-import {sendNotification} from '../notifications/send';
 import {bus} from '../bus';
-import {defineService} from '@shade/core/define';
+import {sendNotification} from '../notifications/send';
 
 function notifyError(title: string, message: string) {
     sendNotification(title, message, 'dialog-error-symbolic');

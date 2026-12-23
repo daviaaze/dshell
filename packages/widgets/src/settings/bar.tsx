@@ -2,12 +2,12 @@ import Adw from 'gi://Adw?version=1';
 import Astal from 'gi://Astal?version=4.0';
 import type Tray from 'gi://AstalTray';
 import Gtk from 'gi://Gtk?version=4.0';
-import TrayService from '@shade/services/desktop/trayService';
-import {barSettings} from '@shade/services/settings/bar.gschema';
-import {type Accessor, bind, computed, For, onCleanup} from 'gnim';
-import {getAppList} from '@shade/services/state/apps';
-import SystemUsage from '@shade/services/monitoring/systemUsage';
 import BluetoothService from '@shade/services/bluetooth/bluetoothService';
+import TrayService from '@shade/services/desktop/trayService';
+import SystemUsage from '@shade/services/monitoring/systemUsage';
+import {barSettings} from '@shade/services/settings/bar.gschema';
+import {getAppList} from '@shade/services/state/apps';
+import {type Accessor, bind, computed, For, onCleanup} from 'gnim';
 import {isTrayItemHidden, trayItemKey} from '../common/trayItem';
 import {createEchoGuard} from './echoGuard';
 

@@ -1,6 +1,6 @@
+import {describe, expect, it, run} from '../../__tests__/test-runner';
 import SessionLockService from '../../session/sessionLockService';
 import ShellState from '../../state/shellState';
-import {describe, expect, it, run} from '../../__tests__/test-runner';
 import {captureBlocked} from '../utils';
 
 describe('Native capture lock gate', () => {

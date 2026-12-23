@@ -1,15 +1,15 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
-import {readFile, writeFile} from '@shade/core/file';
 import type {CompositorSeed} from '@shade/compositor-model';
 import {CompositorConfigStore} from '@shade/compositor-model/store';
+import {readFile, writeFile} from '@shade/core/file';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
 import {LayoutService} from '../../display/layouts';
 import {
+    type CompositorConfigPaths,
     loadUserConfig,
     persistUserSettings,
     requireUserConfig,
-    type CompositorConfigPaths,
 } from '../configFile';
 
 const seed: CompositorSeed = {

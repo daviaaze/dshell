@@ -13,7 +13,6 @@ import {
 } from './captureFlow';
 import {registerCommands} from './commands';
 import RecordingPrefs from './prefs';
-import {captureBlocked, observeCapture, type CaptureUpdate} from './utils';
 import {Recorder} from './recorder';
 import {
     recordArea,
@@ -31,6 +30,7 @@ import type {
     RecorderBackend,
     VirtualMonitor,
 } from './types';
+import {type CaptureUpdate, captureBlocked, observeCapture} from './utils';
 import {createVirtualMonitor, removeVirtualMonitors} from './virtualMonitors';
 
 export type {BoundaryGeometry, VirtualMonitor} from './types';

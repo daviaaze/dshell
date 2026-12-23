@@ -1,11 +1,12 @@
 import type Adw from 'gi://Adw?version=1';
-import GLib from 'gi://GLib?version=2.0';
 import Gio from 'gi://Gio?version=2.0';
+import GLib from 'gi://GLib?version=2.0';
 import {defineService} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import {Object, property, register} from 'gnim/gobject';
 import {bus} from '../bus';
 import Hypridle from './hypridle';
+
 const SS_BUS_NAME = 'org.freedesktop.ScreenSaver';
 const SS_OBJECT_PATH = '/org/freedesktop/ScreenSaver';
 const SS_INTERFACE = 'org.freedesktop.ScreenSaver';

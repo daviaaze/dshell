@@ -15,7 +15,9 @@ describe('Bluetooth battery sources and proxy lifetime', () => {
     });
 
     it('prefers native fractional readings, including zero, and rejects invalid values', () => {
-        const reader = new BluetoothBatteryReader(() => { throw new Error('no proxy needed'); });
+        const reader = new BluetoothBatteryReader(() => {
+            throw new Error('no proxy needed');
+        });
         expect(reader.read({batteryPercentage: 0.2})).toBe(20);
         expect(reader.read({battery_percentage: 0})).toBe(0);
         expect(reader.read({batteryPercentage: -1})).toBeNull();
@@ -61,8 +63,11 @@ describe('Bluetooth battery sources and proxy lifetime', () => {
 
     it('contains BlueZ errors and rejects impossible percentages', () => {
         const device = {address: 'AA:BB:CC:DD:EE:FF', adapter: '/org/bluez/hci1'};
-        expect(new BluetoothBatteryReader(() => { throw new Error('offline'); }).read(device))
-            .toBeNull();
+        expect(
+            new BluetoothBatteryReader(() => {
+                throw new Error('offline');
+            }).read(device)
+        ).toBeNull();
         expect(new BluetoothBatteryReader(() => ({percentage: () => 101})).read(device)).toBeNull();
     });
 });

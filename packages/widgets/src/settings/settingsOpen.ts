@@ -1,8 +1,8 @@
 import type Gtk from 'gi://Gtk?version=4.0';
 import {render} from '@gnim-js/gtk4';
 import {getApp} from '@shade/services/appHandle';
-import WindowManager from '@shade/services/state/windowManager';
 import ShellState from '@shade/services/state/shellState';
+import WindowManager from '@shade/services/state/windowManager';
 import {createSettingsWindow, navigateSettings, type SettingsDestination} from './index';
 
 let settingsWindow: Gtk.Window | null = null;

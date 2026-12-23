@@ -9,13 +9,14 @@
  * An unavailable keyring or unreadable existing file is memory-only for this
  * session: neither the encrypted file nor plaintext migration sources move.
  */
-import GLib from 'gi://GLib?version=2.0';
+
 import Gio from 'gi://Gio?version=2.0';
-import {Timeout} from '@shade/core/timeout';
+import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
+import {Timeout} from '@shade/core/timeout';
 import {Object, register, signal} from 'gnim/gobject';
-import {loadHistoryNative, writeHistoryNative} from './nativeCrypto';
 import {getKey, initKeyManager, isKeyPersistent, releaseKey} from './keyManager';
+import {loadHistoryNative, writeHistoryNative} from './nativeCrypto';
 
 export interface ClipboardEntry {
     id: string;

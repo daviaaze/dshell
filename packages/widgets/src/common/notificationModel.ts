@@ -42,7 +42,10 @@ export function notificationToastCardHeight(monitorHeight: number): number {
 }
 
 /** Always request the current content's natural size, never the window's previous allocation. */
-export function notificationToastWindowHeight(monitorHeight: number, naturalHeight: number): number {
+export function notificationToastWindowHeight(
+    monitorHeight: number,
+    naturalHeight: number
+): number {
     const available = Math.max(1, Math.floor(monitorHeight - SURFACE_EDGE_GAP * 2));
     return Math.max(1, Math.min(available, Math.ceil(naturalHeight)));
 }
@@ -82,8 +85,9 @@ export function upsertToast<T extends ToastIdentity>(
     if (index >= 0) next[index] = incoming;
     else next.unshift(incoming);
     // Stable sorting preserves arrival/update order within each urgency band.
-    next.sort((left, right) =>
-        Number(right.urgency === CRITICAL_URGENCY) - Number(left.urgency === CRITICAL_URGENCY)
+    next.sort(
+        (left, right) =>
+            Number(right.urgency === CRITICAL_URGENCY) - Number(left.urgency === CRITICAL_URGENCY)
     );
     return next.slice(0, cap);
 }
@@ -92,11 +96,16 @@ export function upsertToast<T extends ToastIdentity>(
 export function escapeNotificationMarkup(text: string): string {
     return text.replace(/[&<>"']/g, (character) => {
         switch (character) {
-            case '&': return '&amp;';
-            case '<': return '&lt;';
-            case '>': return '&gt;';
-            case '"': return '&quot;';
-            default: return '&apos;';
+            case '&':
+                return '&amp;';
+            case '<':
+                return '&lt;';
+            case '>':
+                return '&gt;';
+            case '"':
+                return '&quot;';
+            default:
+                return '&apos;';
         }
     });
 }

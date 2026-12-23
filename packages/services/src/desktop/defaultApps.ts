@@ -66,10 +66,7 @@ function familyDefaults(
     if (types.every((type) => type.current === null)) return {kind: 'none', app: null};
 
     const first = types[0]?.current;
-    if (
-        first &&
-        types.every((type) => type.current !== null && sameApp(first, type.current))
-    ) {
+    if (first && types.every((type) => type.current !== null && sameApp(first, type.current))) {
         return {kind: 'uniform', app: first};
     }
 
@@ -172,7 +169,10 @@ export function buildDefaultAppFamilyModel(
 ): DefaultAppFamilyModel {
     const choices: Array<{app: Gio.AppInfo; supportedContentTypes: string[]}> = [];
     let unsupportedTypeCount = 0;
-    const readErrorCount = types.reduce((count, type) => count + (type.readError === null ? 0 : 1), 0);
+    const readErrorCount = types.reduce(
+        (count, type) => count + (type.readError === null ? 0 : 1),
+        0
+    );
 
     for (const type of types) {
         if (type.readError !== null) continue;
@@ -217,7 +217,10 @@ export function setDefaultAppForTypes(
         results.push(writeDefaultForType(app, contentType, writer));
     }
 
-    const savedCount = results.reduce((count, result) => count + (result.error === null ? 1 : 0), 0);
+    const savedCount = results.reduce(
+        (count, result) => count + (result.error === null ? 1 : 0),
+        0
+    );
     let status: DefaultAppWriteResult['status'];
     if (results.length === 0 || savedCount === 0) {
         status = 'failed';

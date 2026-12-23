@@ -1,9 +1,9 @@
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
-import {createState, type Accessor} from 'gnim';
+import {type Accessor, createState} from 'gnim';
+import {deriveNodeExporterRates, type NodeExporterSample, parseNodeExporter} from './nodeExporter';
 import type {CpuCoreUsage, MemoryDetails, NetRate, StorageUsage} from './systemUsage';
-import {deriveNodeExporterRates, parseNodeExporter, type NodeExporterSample} from './nodeExporter';
 
 export interface RemoteUsageOptions {
     url: string;

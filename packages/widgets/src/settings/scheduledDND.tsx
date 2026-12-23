@@ -21,16 +21,16 @@ export default () => {
             <Adw.SpinRow
                 title="Começa às"
                 subtitle="Hora local em formato de 24 horas."
-                adjustment={new Gtk.Adjustment({
-                    value: settings.dndScheduleStartHour(),
-                    lower: 0,
-                    upper: 23,
-                    stepIncrement: 1,
-                })}
-                value={settings.dndScheduleStartHour}
-                onNotifyValue={(self) =>
-                    settings.setDndScheduleStartHour(Math.round(self.value))
+                adjustment={
+                    new Gtk.Adjustment({
+                        value: settings.dndScheduleStartHour(),
+                        lower: 0,
+                        upper: 23,
+                        stepIncrement: 1,
+                    })
                 }
+                value={settings.dndScheduleStartHour}
+                onNotifyValue={(self) => settings.setDndScheduleStartHour(Math.round(self.value))}
             >
                 <Gtk.Label slot="suffix" label="h" />
             </Adw.SpinRow>
@@ -45,16 +45,16 @@ export default () => {
                         ? 'Hora local em formato de 24 horas, no mesmo dia.'
                         : 'Hora local em formato de 24 horas, no dia seguinte.';
                 })}
-                adjustment={new Gtk.Adjustment({
-                    value: settings.dndScheduleEndHour(),
-                    lower: 0,
-                    upper: 23,
-                    stepIncrement: 1,
-                })}
-                value={settings.dndScheduleEndHour}
-                onNotifyValue={(self) =>
-                    settings.setDndScheduleEndHour(Math.round(self.value))
+                adjustment={
+                    new Gtk.Adjustment({
+                        value: settings.dndScheduleEndHour(),
+                        lower: 0,
+                        upper: 23,
+                        stepIncrement: 1,
+                    })
                 }
+                value={settings.dndScheduleEndHour}
+                onNotifyValue={(self) => settings.setDndScheduleEndHour(Math.round(self.value))}
             >
                 <Gtk.Label slot="suffix" label="h" />
             </Adw.SpinRow>

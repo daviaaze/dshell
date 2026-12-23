@@ -1,6 +1,6 @@
 import {Process} from '@shade/core/process';
-import {CompositorPort} from '../../compositor/port';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
+import {CompositorPort} from '../../compositor/port';
 import type {VirtualMonitor} from '../types';
 import {createVirtualMonitor, removeVirtualMonitors} from '../virtualMonitors';
 

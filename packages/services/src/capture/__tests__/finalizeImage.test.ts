@@ -2,9 +2,9 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import {Process} from '@shade/core/process';
-import {bus} from '../../bus';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
-import {finalizeImage, observeCapture, type CaptureUpdate} from '../utils';
+import {bus} from '../../bus';
+import {type CaptureUpdate, finalizeImage, observeCapture} from '../utils';
 
 describe('Screenshot finalization', () => {
     it.async('reports a saved screenshot as successful when clipboard copy fails', async () => {

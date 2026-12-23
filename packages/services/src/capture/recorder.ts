@@ -11,8 +11,8 @@ import {
     formatDuration,
     notify,
     publishCapture,
-    requireCaptureFile,
     RECORDING_DIR,
+    requireCaptureFile,
     resolveBackend,
 } from './utils';
 

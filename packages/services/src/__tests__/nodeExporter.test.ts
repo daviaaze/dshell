@@ -47,7 +47,10 @@ describe('node_exporter parser and rates', () => {
         if (!first || !next) throw new Error('fixture should parse');
         expect(deriveNodeExporterRates(null, first, 5, 'enp1s0').ratesReady).toBe(false);
         expect(deriveNodeExporterRates(first, next, 2, 'enp1s0')).toEqual({
-            cpu: 0.5, cpuCores: [{id: 0, usage: 0.5}], net: {rx: 30, tx: 60}, ratesReady: true,
+            cpu: 0.5,
+            cpuCores: [{id: 0, usage: 0.5}],
+            net: {rx: 30, tx: 60},
+            ratesReady: true,
         });
         const reset = parseNodeExporter(sample('1', 5));
         if (!reset) throw new Error('fixture should parse');

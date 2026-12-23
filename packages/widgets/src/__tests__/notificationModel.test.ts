@@ -4,9 +4,9 @@ import {
     hasDefaultAction,
     notificationCenterContentHeight,
     notificationTextBounds,
-    notificationUrgency,
     notificationToastCardHeight,
     notificationToastWindowHeight,
+    notificationUrgency,
     ToastCountdown,
     upsertToast,
 } from '../common/notificationModel';
@@ -55,20 +55,24 @@ describe('notification action buttons', () => {
     });
 
     it('does not suggest the first action when several actions are available', () => {
-        expect(actionButtons([
-            {id: 'reply', label: 'Responder'},
-            {id: 'archive', label: 'Arquivar'},
-        ])).toEqual([
+        expect(
+            actionButtons([
+                {id: 'reply', label: 'Responder'},
+                {id: 'archive', label: 'Arquivar'},
+            ])
+        ).toEqual([
             {id: 'reply', label: 'Responder', suggested: false},
             {id: 'archive', label: 'Arquivar', suggested: false},
         ]);
     });
 
     it('has no action row when every advertised action is hidden', () => {
-        expect(actionButtons([
-            {id: 'default', label: 'Abrir'},
-            {id: 'blank', label: '  '},
-        ])).toEqual([]);
+        expect(
+            actionButtons([
+                {id: 'default', label: 'Abrir'},
+                {id: 'blank', label: '  '},
+            ])
+        ).toEqual([]);
     });
 
     it('does not advertise a clickable default action for ordinary buttons', () => {
@@ -116,13 +120,15 @@ describe('notification toast order', () => {
     });
 
     it('retains the newest critical toasts when critical notifications alone exceed the cap', () => {
-        expect(upsertToast([toast(3, 2), toast(2, 2), toast(1, 2)], toast(4, 2))
-            .map((n) => n.id)).toEqual([4, 3, 2]);
+        expect(
+            upsertToast([toast(3, 2), toast(2, 2), toast(1, 2)], toast(4, 2)).map((n) => n.id)
+        ).toEqual([4, 3, 2]);
     });
 
     it('moves an urgency escalation into the critical band ahead of normal toasts', () => {
-        expect(upsertToast([toast(3), toast(2), toast(1)], toast(1, 2))
-            .map((n) => n.id)).toEqual([1, 3, 2]);
+        expect(upsertToast([toast(3), toast(2), toast(1)], toast(1, 2)).map((n) => n.id)).toEqual([
+            1, 3, 2,
+        ]);
     });
 });
 
@@ -174,23 +180,27 @@ describe('notification center height budget', () => {
 
 describe('toast live geometry and natural sizing', () => {
     it('lets each card request natural height while the aggregate output budget changes', () => {
-        expect([800, 900, 800].map((height) => notificationToastCardHeight(height)))
-            .toEqual([792, 892, 792]);
+        expect([800, 900, 800].map((height) => notificationToastCardHeight(height))).toEqual([
+            792, 892, 792,
+        ]);
     });
 
     it('requests the full actionable stack instead of retaining the previous 355px window', () => {
-        expect([355, 485, 355].map((natural) => notificationToastWindowHeight(800, natural)))
-            .toEqual([355, 485, 355]);
+        expect(
+            [355, 485, 355].map((natural) => notificationToastWindowHeight(800, natural))
+        ).toEqual([355, 485, 355]);
     });
 
     it('does not compress a fitting 485px stack during mapped output resizes', () => {
-        expect([800, 900, 800].map((height) => notificationToastWindowHeight(height, 485)))
-            .toEqual([485, 485, 485]);
+        expect([800, 900, 800].map((height) => notificationToastWindowHeight(height, 485))).toEqual(
+            [485, 485, 485]
+        );
     });
 
     it('fits the wrapped-action update into spare height from the shorter cards', () => {
-        const heights = [225, 225, 257 + 16]
-            .map((natural) => Math.min(natural, notificationToastCardHeight(800)));
+        const heights = [225, 225, 257 + 16].map((natural) =>
+            Math.min(natural, notificationToastCardHeight(800))
+        );
         expect(heights).toEqual([225, 225, 273]);
         const stack = heights.reduce((sum, height) => sum + height, 0) + 4 * 2;
         expect(stack).toBe(731);
@@ -198,8 +208,9 @@ describe('toast live geometry and natural sizing', () => {
     });
 
     it('limits genuinely overflowing stacks to the current logical monitor minus edge gaps', () => {
-        expect([800, 900, 800].map((height) => notificationToastWindowHeight(height, 1200)))
-            .toEqual([792, 892, 792]);
+        expect(
+            [800, 900, 800].map((height) => notificationToastWindowHeight(height, 1200))
+        ).toEqual([792, 892, 792]);
     });
 
     it('keeps the capped three-card stack within fractional logical monitor bounds', () => {
@@ -211,13 +222,15 @@ describe('toast live geometry and natural sizing', () => {
 
 describe('notification history markup', () => {
     it('escapes markup, ampersands and quotes instead of interpreting notification text', () => {
-        expect(escapeNotificationMarkup('<b>literal</b> & "texto" \'sim\''))
-            .toBe('&lt;b&gt;literal&lt;/b&gt; &amp; &quot;texto&quot; &apos;sim&apos;');
+        expect(escapeNotificationMarkup('<b>literal</b> & "texto" \'sim\'')).toBe(
+            '&lt;b&gt;literal&lt;/b&gt; &amp; &quot;texto&quot; &apos;sim&apos;'
+        );
     });
 
     it('keeps plain Unicode and URL text intact except for markup metacharacters', () => {
-        expect(escapeNotificationMarkup('Bateria 10% • ação 🔋 https://a.test/?x=1&y=2'))
-            .toBe('Bateria 10% • ação 🔋 https://a.test/?x=1&amp;y=2');
+        expect(escapeNotificationMarkup('Bateria 10% • ação 🔋 https://a.test/?x=1&y=2')).toBe(
+            'Bateria 10% • ação 🔋 https://a.test/?x=1&amp;y=2'
+        );
         expect(escapeNotificationMarkup('')).toBe('');
     });
 });

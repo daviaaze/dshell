@@ -1,11 +1,11 @@
 import Adw from 'gi://Adw?version=1';
+import type Apps from 'gi://AstalApps';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import type {BindSpec} from '@shade/compositor-model';
 import {generalSettings} from '@shade/core/settings/general.gschema';
 import CompositorSettings from '@shade/services/compositor/store';
 import {getAppList} from '@shade/services/state/apps';
-import type Apps from 'gi://AstalApps';
-import type {BindSpec} from '@shade/compositor-model';
 import {type Accessor, computed, createState, For, onCleanup} from 'gnim';
 import {errorMessage} from './errorMessage';
 
