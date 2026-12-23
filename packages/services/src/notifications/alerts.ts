@@ -281,7 +281,7 @@ export function buildAlertNotification(
         ? (alert.deviceName ?? '')
               .replace(/(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|\b[0-9a-f]{12}\b/gi, '')
               .replace(/<[^>]*>/g, '')
-              .replace(/[<>&\x00-\x1f\x7f]/g, '')
+              .replace(/[<>&\p{Cc}]/gu, '')
               .replace(/\s+/g, ' ')
               .trim()
               .slice(0, 80)

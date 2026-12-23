@@ -26,7 +26,7 @@ import {IconNames} from '@shade/core/iconNames';
 import {generalSettings} from '@shade/core/settings/general.gschema';
 import {ColorScheme, DarkModes} from '@shade/services/display/colorScheme';
 import {presentPowerConfirmation} from '@shade/widgets/common/powerConfirmation';
-import {bind, computed, createState, onCleanup} from 'gnim';
+import {bind, computed, createState, type GnimNode, onCleanup} from 'gnim';
 import {GreeterClock} from './clock';
 import {GreetSession} from './GreetSession';
 import {getGreeterKeyboardIndicator} from './keyboard';
@@ -499,7 +499,7 @@ export const Greeter = ({application}: {application: Gtk.Application}) => {
     const monitorList = display?.get_monitors();
     const monitorCount = monitorList?.get_n_items() ?? 0;
 
-    let body;
+    let body: GnimNode;
 
     if (monitorCount === 0) {
         // Headless fallback: render the login content directly.

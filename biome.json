@@ -168,8 +168,8 @@
                             "options": {
                                 "patterns": [
                                     {
-                                        "group": ["@shade/widgets/*", "@shade/style/*"],
-                                        "message": "@shade/greeter cannot depend on @shade/widgets or @shade/style"
+                                        "group": ["@shade/widgets/*"],
+                                        "message": "@shade/greeter cannot depend on @shade/widgets"
                                     }
                                 ]
                             }

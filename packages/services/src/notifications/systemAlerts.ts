@@ -208,22 +208,22 @@ export default class SystemAlertService {
         });
     }
 
+    /** Whether external power is connected; null when UPower cannot tell. */
+    #plugged(): boolean | null {
+        if (!this.#upower) return null;
+        const linePower = this.#upower
+            .get_devices()
+            .filter((device) => device.get_device_type() === AstalBattery.Type.LINE_POWER);
+        if (linePower.length > 0) return linePower.some((device) => device.online);
+        return this.#battery?.isPresent ? !this.#upower.onBattery : null;
+    }
+
     #sample(): void {
         const settings = this.#settings;
         if (!settings) return;
         const now = GLib.get_monotonic_time() / 1000;
         const battery = this.#battery;
-        const linePower =
-            this.#upower
-                ?.get_devices()
-                .filter((device) => device.get_device_type() === AstalBattery.Type.LINE_POWER) ??
-            [];
-        const plugged =
-            linePower.length > 0
-                ? linePower.some((device) => device.online)
-                : battery?.isPresent && this.#upower
-                  ? !this.#upower.onBattery
-                  : null;
+        const plugged = this.#plugged();
         const power = decideBatteryAlerts(
             this.#batteryState,
             {

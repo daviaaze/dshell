@@ -54,6 +54,19 @@ function restartWatcher(type: ClipType): void {
     });
 }
 
+/** MIME type to record for a copied payload; null when an image's type cannot be determined. */
+function payloadMimeType(
+    type: ClipType,
+    offeredMime: string,
+    types: readonly string[],
+    raw: Uint8Array
+): string | null {
+    if (offeredMime.startsWith(`${type}/`)) return offeredMime;
+    if (type === 'text') return 'text/plain';
+    const imageTypes = types.filter((mime) => mime.startsWith('image/'));
+    return imageMimeType(raw) ?? (imageTypes.length === 1 ? imageTypes[0] : null);
+}
+
 function spawnWatcher(type: ClipType): void {
     const wlPaste = GLib.find_program_in_path('wl-paste');
     if (!wlPaste) throw new Error('wl-paste is not installed');
@@ -86,12 +99,7 @@ function spawnWatcher(type: ClipType): void {
                 )
                     return;
                 const raw = GLib.base64_decode(encoded);
-                const imageTypes = types.filter((mime) => mime.startsWith('image/'));
-                const mimeType = offeredMime.startsWith(`${type}/`)
-                    ? offeredMime
-                    : type === 'text'
-                      ? 'text/plain'
-                      : (imageMimeType(raw) ?? (imageTypes.length === 1 ? imageTypes[0] : null));
+                const mimeType = payloadMimeType(type, offeredMime, types, raw);
                 if (!mimeType) {
                     logger.warn(
                         'clipboard',

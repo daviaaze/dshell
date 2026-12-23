@@ -333,14 +333,11 @@ export class Theme extends GObject {
     }
 
     #reevaluate(): void {
-        const colors = this.#activeStylesheet
-            ? this.#isDark
-                ? this.#activeStylesheet.config.dark
-                : this.#activeStylesheet.config.light
-            : this.#isDark
-              ? ADWAITA_DARK
-              : ADWAITA_LIGHT;
-        this.#applyPalette(colors);
+        const {dark, light} = this.#activeStylesheet?.config ?? {
+            dark: ADWAITA_DARK,
+            light: ADWAITA_LIGHT,
+        };
+        this.#applyPalette(this.#isDark ? dark : light);
     }
 
     /**

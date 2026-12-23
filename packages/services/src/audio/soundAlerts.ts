@@ -41,6 +41,13 @@ const BUNDLED_SOUNDS: Partial<Record<SoundId, string>> = {
     'bomb-armed': 'bomb-armed.wav',
 };
 type SoundCategory = (typeof SOUND_CATEGORIES)[SoundId];
+/** Least time, in ms, before the same sound may play again. Categories left out have no limit. */
+const MIN_INTERVAL_MS: Partial<Record<SoundCategory, number>> = {
+    bluetooth: 1000,
+    capture: 300,
+    power: 300,
+    volume: 80,
+};
 export type SoundPolicy = {enabled: boolean; dnd: boolean} & Record<SoundCategory, boolean>;
 type Settings = ReturnType<typeof generalSettings>;
 
@@ -108,15 +115,7 @@ export class SoundPlayer {
         const policy = this.policy();
         if (!policy.enabled || policy.dnd || !policy[SOUND_CATEGORIES[soundId]]) return;
         const now = this.runtime.now();
-        const category = SOUND_CATEGORIES[soundId];
-        const interval =
-            category === 'bluetooth'
-                ? 1000
-                : category === 'capture' || category === 'power'
-                  ? 300
-                  : category === 'volume'
-                    ? 80
-                    : 0;
+        const interval = MIN_INTERVAL_MS[SOUND_CATEGORIES[soundId]] ?? 0;
         if (now - (this.#lastPlay.get(soundId) ?? -Infinity) < interval) return;
         if (!this.runtime.available()) return;
         try {

@@ -4,6 +4,13 @@ import {validateCountdownPreset} from '@shade/services/time/countdownPresets';
 import {DEFAULT_COUNTDOWN_PRESETS, timerSettings} from '@shade/services/time/timer.gschema';
 import {createState, onCleanup} from 'gnim';
 
+const PRESET_ERRORS = {
+    empty: 'Informe uma duração em minutos inteiros.',
+    'not-integer': 'Informe um número inteiro de minutos.',
+    duplicate: 'Este preset já existe.',
+    'out-of-range': 'Informe de 1 a 2.147.483.647 minutos.',
+};
+
 /** Pomodoro work/break duration rows. */
 function PomodoroGroup({settings}: {settings: ReturnType<typeof timerSettings>}) {
     return (
@@ -92,15 +99,7 @@ function CountdownGroup({settings}: {settings: ReturnType<typeof timerSettings>}
                     const current = settings.countdownPresets();
                     const result = validateCountdownPreset(self.text, current);
                     if (result.kind !== 'valid') {
-                        setError(
-                            result.kind === 'empty'
-                                ? 'Informe uma duração em minutos inteiros.'
-                                : result.kind === 'not-integer'
-                                  ? 'Informe um número inteiro de minutos.'
-                                  : result.kind === 'duplicate'
-                                    ? 'Este preset já existe.'
-                                    : 'Informe de 1 a 2.147.483.647 minutos.'
-                        );
+                        setError(PRESET_ERRORS[result.kind]);
                         return;
                     }
 
