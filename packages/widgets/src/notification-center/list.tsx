@@ -89,16 +89,19 @@ const NotificationListContent = ({
     const active = bind(notifd, 'notifications');
     // Computed once per change and shared by every group/item; per-item sort+filter was O(N²).
     const sorted = computed(() => newestFirst(active()));
-    const byApp = computed(() => {
-        const groups = new Map<string, Notifd.Notification[]>();
+    // One computed, so the lookup by id can never lag behind the groups: a card is built
+    // synchronously as soon as its group changes, before a sibling computed would rerun.
+    const grouped = computed(() => {
+        const byApp = new Map<string, Notifd.Notification[]>();
+        const byId = new Map<number, Notifd.Notification>();
         for (const n of sorted()) {
-            const list = groups.get(n.appName);
+            byId.set(n.id, n);
+            const list = byApp.get(n.appName);
             if (list) list.push(n);
-            else groups.set(n.appName, [n]);
+            else byApp.set(n.appName, [n]);
         }
-        return groups;
+        return {byApp, byId};
     });
-    const byId = computed(() => new Map(sorted().map((n) => [n.id, n])));
     const [historyCount, setHistoryCount] = createState(HISTORY_PAGE_SIZE);
 
     const clearHistory = (parent: Gtk.Widget) => {
@@ -292,7 +295,7 @@ const NotificationListContent = ({
 
     const NotificationGroup = ({appName}: {appName: string}) => {
         const [expanded, setExpanded] = createState(false);
-        const notifications = computed(() => byApp().get(appName) ?? []);
+        const notifications = computed(() => grouped().byApp.get(appName) ?? []);
         const first = notifications.as((items) =>
             items.slice(0, 1).map((notification) => notification.id)
         );
@@ -300,8 +303,8 @@ const NotificationListContent = ({
             items.slice(1).map((notification) => notification.id)
         );
         const Item = ({id}: {id: number}) => {
-            const initial = byId().get(id)!;
-            const notification = computed(() => byId().get(id) ?? initial);
+            const initial = grouped().byId.get(id)!;
+            const notification = computed(() => grouped().byId.get(id) ?? initial);
             return (
                 <Notification
                     notification={notification}
@@ -383,7 +386,7 @@ const NotificationListContent = ({
             spacing={12}
         >
             <Gtk.Label label="Ativas" cssClasses={['heading']} xalign={0} />
-            <For each={computed(() => [...byApp().keys()])}>
+            <For each={computed(() => [...grouped().byApp.keys()])}>
                 {(appName: string) => <NotificationGroup appName={appName} />}
             </For>
             <Adw.StatusPage
