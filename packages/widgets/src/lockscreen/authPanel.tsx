@@ -148,7 +148,11 @@ export const LockscreenAuthPanel = ({
                         );
                         onCleanup(
                             password.subscribe(() => {
-                                if (self.get_text() !== password()) self.set_text(password());
+                                if (self.get_text() === password()) return;
+                                self.set_text(password());
+                                // set_text() rewinds the cursor; keys reaching this mirror
+                                // (focus can move between monitors) must still append.
+                                self.set_position(-1);
                             })
                         );
                     }}
