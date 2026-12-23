@@ -329,6 +329,39 @@ describe('FingerprintAuth operation lifecycle', () => {
         fingerprint.stop();
         await Promise.all([finalStop, finalRelease]);
     });
+    it.async('recovers from a reader error on activity, at most once per window', async () => {
+        const {fingerprint, manager, device} = makeFingerprint();
+        await initialize(fingerprint);
+        const firstVerify = device.waitForCall('VerifyStart');
+        fingerprint.start();
+        await firstVerify;
+        // What fprintd reports when the sensor is disabled for overheating.
+        device.emitStatus('verify-unknown-error', true);
+        expect(fingerprint.state).toBe('error');
+
+        const nextVerify = device.waitForCall('VerifyStart');
+        fingerprint.recover();
+        await nextVerify;
+        expect(fingerprint.state).toBe('verifying');
+
+        device.emitStatus('verify-unknown-error', true);
+        fingerprint.recover();
+        await delay(20);
+        expect(fingerprint.state).toBe('error');
+        expect(manager.methods.filter((m) => m === 'GetDevices').length).toBe(2);
+
+        // The next lock must not wait for that window, nor reuse the failed proxy.
+        fingerprint.stop();
+        const lockVerify = device.waitForCall('VerifyStart');
+        fingerprint.start();
+        await lockVerify;
+        expect(manager.methods.filter((m) => m === 'GetDevices').length).toBe(3);
+
+        const finalStop = device.waitForCall('VerifyStop');
+        const finalRelease = device.waitForCall('Release');
+        fingerprint.stop();
+        await Promise.all([finalStop, finalRelease]);
+    });
 
     it.async('does not revive an instance disposed during proxy initialization', async () => {
         const manager = new FakeProxy('manager', DEVICE_PATH);

@@ -10,6 +10,7 @@ const MAX_RETRIES = 3;
 
 const DBUS_TIMEOUT_MS = 2000;
 const CLEANUP_TIMEOUT_MS = 1000;
+const RECOVERY_INTERVAL_US = 10 * GLib.USEC_PER_SEC;
 
 type FingerprintState = 'idle' | 'initializing' | 'verifying' | 'error';
 
@@ -71,6 +72,7 @@ export default class FingerprintAuth extends Object {
     #initGeneration = 0;
     #verifyGeneration = 0;
     #retrySource = 0;
+    #lastRecovery = Number.NEGATIVE_INFINITY;
     #initPromise: Promise<void> | null;
     #activeVerification: ActiveVerification | null;
     #proxyFactory: ProxyFactory;
@@ -402,6 +404,12 @@ export default class FingerprintAuth extends Object {
             return;
         }
 
+        // A failed reader may have a stale proxy; a new lock must look it up again.
+        if (this.#needsRediscovery) {
+            void this.#rediscoverAndStart();
+            return;
+        }
+
         const proxy = this.#deviceProxy;
         const generation = ++this.#verifyGeneration;
         this.#setState('initializing');
@@ -472,9 +480,25 @@ export default class FingerprintAuth extends Object {
         this.start();
     }
 
+    /**
+     * Re-arm a reader that dropped to error while nobody was there (overheating
+     * after minutes of scanning, USB re-enumeration on resume). Driven by user
+     * activity, so it is rate limited and never bypasses the attempt limit.
+     */
+    recover() {
+        if (this.#state !== 'error' || this.#consecutiveFailures >= MAX_RETRIES) return;
+        const now = GLib.get_monotonic_time();
+        if (now - this.#lastRecovery < RECOVERY_INTERVAL_US) return;
+        this.#lastRecovery = now;
+        this.retry();
+    }
+
     stop() {
         if (this.#disposed) return;
         this.#verifyGeneration++;
+        // The attempt limit belongs to one lock session, which ends here.
+        this.#consecutiveFailures = 0;
+        this.#lastRecovery = Number.NEGATIVE_INFINITY;
         this.#disconnectVerification();
         if (this.#retrySource !== 0) {
             GLib.source_remove(this.#retrySource);

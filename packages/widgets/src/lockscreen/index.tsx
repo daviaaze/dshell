@@ -101,6 +101,21 @@ const createLocks = (onUnlock: () => void) => {
         const wm = WindowManager.get_default();
         wm.registerLockscreen(self);
         onCleanup(() => wm.unregisterLockscreen(self));
+        // Someone is at the lock screen: bring a failed fingerprint reader back.
+        const recoverReader = () => {
+            if (!disposed && lockService.isLocked) fingerprint.recover();
+        };
+        const keys = new Gtk.EventControllerKey({
+            propagationPhase: Gtk.PropagationPhase.CAPTURE,
+        });
+        keys.connect('key-pressed', () => {
+            recoverReader();
+            return false;
+        });
+        const motion = new Gtk.EventControllerMotion();
+        motion.connect('motion', recoverReader);
+        self.add_controller(keys);
+        self.add_controller(motion);
         lockService.assignWindow(self, monitor);
     };
 
