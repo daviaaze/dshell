@@ -39,10 +39,10 @@ export const settingsDestinationMeta = {
         group: 'Aparência',
     },
     bar: {
-        title: 'Barra e dock',
+        title: 'Barra',
         icon: IconNames.sidebarShow,
-        summary: 'Posição, itens, aplicativos fixados e recursos',
-        group: 'Barra e dock',
+        summary: 'Posição, itens e recursos',
+        group: 'Barra',
     },
     displays: {
         title: 'Telas',

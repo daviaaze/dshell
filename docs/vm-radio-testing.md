@@ -199,7 +199,7 @@ round-trips, or video evidence processing.
 | Greeter login | VNC submits invalid credentials, returns to the prompt, then submits valid credentials; AT-SPI observes the greeter flow | Shade's user service and AT-SPI session become active |
 | Launcher | `Super+Space` opens the launcher and `Escape` closes it; the accessible search control is inspected | Hyprland layer appears and is removed |
 | Quick Settings | `Super+N` opens and closes the panel | Hyprland layer appears and is removed |
-| Bar position | Settings is opened from the shell and the Bar & Dock page is selected; the position control is clicked | Bar layer geometry is checked; the saved preference value is not independently read |
+| Bar position | Settings is opened from the shell and the Bar page is selected; the position control is clicked | Bar layer geometry is checked; the saved preference value is not independently read |
 | Wi-Fi | The Wi-Fi tile is clicked off and on through AT-SPI | NetworkManager reports disabled then enabled; the isolated AP scan is checked |
 | Screenshot | The overlay is opened and cancelled, then opened again and explicitly confirmed | A new screenshot appears in the disposable guest's output directory |
 | Notifications/DND | A synthetic guest notification is sent; the Notification Center and its DND control are inspected | Active notification visibility and DND state are checked when accessible |

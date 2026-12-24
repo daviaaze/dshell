@@ -2,10 +2,10 @@ import {defineSettings, getRegisteredSchema} from '@shade/core/settingsRegistry'
 import {defineSchemaList} from 'gnim/schema';
 
 /**
- * Bar + dock settings (shell-domain).
+ * Bar settings (shell-domain).
  *
  * Owned by the bar widget but consumed across the shell: SystemUsage reads
- * tempPath, the dock reads dock-enabled, the settings UI edits everything.
+ * tempPath and the settings UI edits everything.
  */
 export const barSettings = defineSettings('bar', (s) =>
     s
@@ -119,23 +119,6 @@ export const barSettings = defineSettings('bar', (s) =>
         .key('hidden-tray-items', 'as', {
             default: [],
             summary: 'Tray item IDs displayed in Quick Settings instead of the bar',
-        })
-        .key('dock-enabled', 'b', {
-            default: false,
-            summary: 'Show the dock/taskbar at the bottom of the screen',
-        })
-        .key('dock-auto-hide', 'b', {
-            default: false,
-            summary: 'Automatically hide the dock when not in use',
-        })
-        .key('dock-icon-size', 'i', {
-            default: 48,
-            summary: 'Size of dock icons in pixels',
-            range: {min: 24, max: 64},
-        })
-        .key('dock-pinned-apps', 'as', {
-            default: ['firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Console.desktop'],
-            summary: 'List of desktop file IDs for pinned dock apps',
         })
 );
 

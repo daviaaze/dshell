@@ -43,7 +43,7 @@ in
         description = ''
           Enable per-surface Hyprland layer animations for Shade popups
           (quick settings, notification center, launcher, notifications,
-          OSD, dock).
+          OSD).
         '';
       };
     };
@@ -175,7 +175,7 @@ in
         (lib.mkIf (cfg.shell.enable && cfg.shell.blur.enable) {
           # Only the surfaces whose layer window stays transparent around its
           # panel. The opaque panels (quick settings, notification center, launcher,
-          # OSD, dock, recording bar) have nothing to blur. Wallpaper and the
+          # OSD, recording bar) have nothing to blur. Wallpaper and the
           # full-screen capture overlays are excluded too: blurring them would
           # smear the desktop/screenshot target.
           programs.hyprland.settings.layerrule = [
@@ -186,7 +186,7 @@ in
         (lib.mkIf (cfg.shell.enable && cfg.shell.animations.enable) {
           # Per-surface open/close animations, matched on the shade-* namespaces.
           programs.hyprland.settings.layerrule = [
-            "animation slide, match:namespace ^(shade-(quicksettings|notification-center|dock))$"
+            "animation slide, match:namespace ^(shade-(quicksettings|notification-center))$"
             "animation popin 90%, match:namespace ^(shade-launcher)$"
             "animation slide, match:namespace ^(shade-notifications)$"
             "animation fade, match:namespace ^(shade-osd)$"

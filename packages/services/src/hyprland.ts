@@ -109,13 +109,6 @@ export function focusHyprlandClient(client: AstalHyprland.Client): void {
     );
 }
 
-export function closeHyprlandClient(client: AstalHyprland.Client): void {
-    getHyprland()?.dispatch(
-        `hl.dsp.window.close({window=${JSON.stringify(`address:0x${normalizeHyprlandAddress(client.address)}`)}})`,
-        ''
-    );
-}
-
 /** Re-exported types for convenience. */
 export type {AstalHyprland};
 export const Hyprland = AstalHyprland;

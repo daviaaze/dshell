@@ -9,7 +9,7 @@ Settings is a lazily rendered native `Adw.ApplicationWindow`, composed with `Adw
 | Task | Modules |
 |---|---|
 | Aparência | Aparência |
-| Barra e dock | Barra e dock |
+| Barra | Barra |
 | Telas | Telas |
 | Som | Som |
 | Mouse e touchpad | Mouse e touchpad |

@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 
 SETTINGS_DESTINATIONS = (
-    "Aparência", "Barra e dock", "Telas", "Som", "Mouse e touchpad",
+    "Aparência", "Barra", "Telas", "Som", "Mouse e touchpad",
     "Conexões", "Bluetooth", "Bloqueio e energia", "Energia", "Notificações",
     "Não perturbe", "Captura de tela", "Compartilhamento de tela",
     "Aplicativos padrão", "Aplicativos ao entrar", "Relógio", "Clima",
@@ -17,7 +17,7 @@ SETTINGS_DESTINATIONS = (
 )
 
 SETTINGS_SECTIONS = (
-    "Aparência", "Barra e dock", "Telas", "Som", "Mouse e touchpad", "Conexões",
+    "Aparência", "Barra", "Telas", "Som", "Mouse e touchpad", "Conexões",
     "Bloqueio e energia", "Notificações", "Captura e compartilhamento", "Aplicativos",
     "Tempo e concentração", "Atalhos", "Sistema e diagnóstico",
 )
@@ -775,13 +775,6 @@ def run_review(t: Any, theme: str, viewport: str) -> list[dict[str, Any]]:
                         _close_connection_editor(t, profile_name, editor_pid, editor_baseline)
                 except Exception as exc:
                     records.append({"screen_id": "settings-connection-editor-cleanup", "status": "failed", "reason": str(exc)})
-        try:
-            t.settings_page("Barra e dock")
-            t.find_accessible_node("Adicionar aplicativo", role="text box")
-            records.append(_capture_outcome(t, "settings-pinning-editor", "Actual inline pinning editor and existing pinned-app rows; no desktop ID entered or applied."))
-        except Exception as exc:
-            records.append({"screen_id": "settings-pinning-editor", "status": "failed", "reason": str(exc)})
-
         try:
             t.settings_page("Aplicativos padrão")
             records.append(_capture_outcome(t, "settings-default-app-formats", "Actual guest MIME/default-app families and chooser controls; no default changed."))

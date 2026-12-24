@@ -35,7 +35,7 @@ No lint rule enforces this boundary. It is held by review plus `scripts/check-ma
 
 ## Shared components (`common/`)
 
-Reusable UI used across bar, dock, quicksettings and settings; import each file directly (there is no barrel).
+Reusable UI used across bar, quicksettings and settings; import each file directly (there is no barrel).
 
 | Component | File |
 |---|---|

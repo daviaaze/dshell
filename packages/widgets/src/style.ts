@@ -47,19 +47,6 @@ button.bar-vertical-content-button,
   outline: none;
 }
 
-/* Dock running/focused indicator under the app icon. */
-.status-running,
-.status-active {
-  min-width: 6px;
-  min-height: 4px;
-  border-radius: 2px;
-  background-color: alpha(var(--window-fg-color), 0.5);
-}
-.status-active {
-  min-width: 16px;
-  background-color: var(--accent-bg-color);
-}
-
 /* Tray icon that asks for attention. */
 .needs-attention {
   color: var(--warning-color);

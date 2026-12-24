@@ -58,7 +58,6 @@ import '@shade/services/capture/screencast';
 // ── Widgets (each pulls in its own services via its import graph) ───────────
 import './wallpaper/widget';
 import './bar/widget';
-import './dock/widget';
 import './osd/widget';
 import './applauncher/widget';
 import './clipboard/widget';

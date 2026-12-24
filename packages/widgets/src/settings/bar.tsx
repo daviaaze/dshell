@@ -6,7 +6,6 @@ import BluetoothService from '@shade/services/bluetooth/bluetoothService';
 import TrayService from '@shade/services/desktop/trayService';
 import SystemUsage from '@shade/services/monitoring/systemUsage';
 import {barSettings} from '@shade/services/settings/bar.gschema';
-import {getAppList} from '@shade/services/state/apps';
 import {type Accessor, bind, computed, For, onCleanup} from 'gnim';
 import {isTrayItemHidden, trayItemKey} from '../common/trayItem';
 import {createEchoGuard} from './echoGuard';
@@ -337,79 +336,6 @@ function ResourceSettingsGroup({bar}: {bar: Bar}) {
     );
 }
 
-/** Dock group: enable, auto-hide, icon size. */
-function DockGroup({bar}: {bar: Bar}) {
-    return (
-        <Adw.PreferencesGroup title="Dock" description="Visibilidade e tamanho dos ícones.">
-            <Adw.SwitchRow
-                title="Mostrar dock"
-                active={bar.dockEnabled}
-                onNotifyActive={(self) => bar.setDockEnabled(self.active)}
-            />
-            <Adw.SpinRow
-                ref={(self) => {
-                    self.adjustment = new Gtk.Adjustment({
-                        lower: 24,
-                        upper: 64,
-                        stepIncrement: 4,
-                        value: bar.dockIconSize(),
-                    });
-                }}
-                title="Tamanho dos ícones"
-                onNotifyValue={(self) => bar.setDockIconSize(Math.round(self.value))}
-            />
-        </Adw.PreferencesGroup>
-    );
-}
-
-/** Pinned-apps group: add entry plus removable rows per pinned app. */
-/** Display name of a pinned desktop ID, falling back to the ID itself. */
-function pinnedAppName(appId: string): string {
-    const id = appId.replace(/\.desktop$/i, '').toLowerCase();
-    const app = getAppList().find(
-        (item) => item.entry?.replace(/\.desktop$/i, '').toLowerCase() === id
-    );
-    return app?.name || appId;
-}
-
-function PinnedAppsGroup({bar}: {bar: Bar}) {
-    return (
-        <Adw.PreferencesGroup
-            title="Aplicativos fixados"
-            description="Adicione ou remova IDs de aplicativos desktop; o nome do aplicativo é mostrado quando disponível."
-        >
-            <Adw.EntryRow
-                title="Adicionar aplicativo"
-                showApplyButton
-                onApply={(self) => {
-                    const id = self.text.trim();
-                    if (!id) return;
-                    const current = bar.dockPinnedApps();
-                    if (!current.includes(id)) {
-                        bar.setDockPinnedApps([...current, id]);
-                    }
-                    self.text = '';
-                }}
-            />
-            <For each={bar.dockPinnedApps}>
-                {(appId: string) => (
-                    <Adw.ActionRow title={pinnedAppName(appId)} subtitle={appId}>
-                        <Gtk.Button
-                            slot="suffix"
-                            cssClasses={['circular', 'flat']}
-                            iconName="list-remove-symbolic"
-                            onClicked={() => {
-                                const current = bar.dockPinnedApps();
-                                bar.setDockPinnedApps(current.filter((a) => a !== appId));
-                            }}
-                        />
-                    </Adw.ActionRow>
-                )}
-            </For>
-        </Adw.PreferencesGroup>
-    );
-}
-
 /** Modules group: visibility toggles for bar components. */
 function ModulesGroup({bar}: {bar: Bar}) {
     return (
@@ -512,8 +438,6 @@ export default () => {
     return (
         <>
             <BarGroup bar={bar} />
-            <DockGroup bar={bar} />
-            <PinnedAppsGroup bar={bar} />
             <ResourceSettingsGroup bar={bar} />
             <ModulesGroup bar={bar} />
             <TrayItemsGroup bar={bar} />

@@ -7,7 +7,7 @@
     {"shot": "settings-01-appearance"},
     {"click": [150, 230]},
     {"sleep": 0.4},
-    {"shot": "settings-02-bar-and-dock"},
+    {"shot": "settings-02-bar"},
     {"click": [150, 282]},
     {"sleep": 0.4},
     {"shot": "settings-03-displays"},

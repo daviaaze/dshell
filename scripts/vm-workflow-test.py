@@ -1660,12 +1660,12 @@ print(json.dumps(result))"""
             self.open_settings()
             opened_settings = True
             self.save_accessibility_tree("settings-home")
-            page = self.settings_page("Barra e dock")
+            page = self.settings_page("Barra")
             self.capture("settings-bar-position")
             self.save_accessibility_tree("settings-bar-position")
             bounds = page.get("bounds")
             if not isinstance(bounds, list) or len(bounds) != 4 or int(bounds[2]) < 400 or int(bounds[3]) < 400:
-                raise RuntimeError(f"Bar & Dock page is not selected in Settings: {page}")
+                raise RuntimeError(f"Bar page is not selected in Settings: {page}")
 
             self.click_named("establishing known Top bar baseline", "Superior", role="radio")
             top = self.wait_bar_position("Top", "2")
@@ -1720,7 +1720,7 @@ print(json.dumps(result))"""
                 f"expected geometry {saved_position}, got {restoration}"
             )
         return {
-            "ui": "Native Bar & Dock controls exercised all four edges and restored the exact saved position.",
+            "ui": "Native Bar controls exercised all four edges and restored the exact saved position.",
             "guest": {
                 "saved_raw": saved_raw,
                 "saved_position": saved_position,

@@ -201,7 +201,7 @@ function addStoreIcons(entry: string) {
  * Desktop file (absolute path in the store) of a window whose app was started
  * with `nix run` or `nix shell`, or null when it is not a store app.
  */
-export function getNixRunEntry(client: Hyprland.Client): string | null {
+function getNixRunEntry(client: Hyprland.Client): string | null {
     const pid = client.pid;
     if (!pid || pid <= 0) return null;
     const key = `${pid}:${client.class ?? ''}`;
@@ -233,18 +233,13 @@ export function getNixRunEntry(client: Hyprland.Client): string | null {
     return result;
 }
 
-export interface EntryInfo {
-    name: string;
-    iconName: string;
-}
-
-/** Name and icon of a desktop file given by absolute path (store apps), else null. */
-export function getEntryInfo(entry: string): EntryInfo | null {
-    if (!entry.startsWith('/')) return null;
+/** Icon of a desktop file given by absolute path (store apps), or '' when it has none. */
+function storeEntryIcon(entry: string): string {
+    if (!entry.startsWith('/')) return '';
     const app = GioUnix.DesktopAppInfo.new_from_filename(entry);
-    if (!app) return null;
+    if (!app) return '';
     addStoreIcons(entry);
-    return {name: app.get_name(), iconName: app.get_string('Icon') ?? ''};
+    return app.get_string('Icon') ?? '';
 }
 
 export function getAppIcon(client: Hyprland.Client): string {
@@ -260,18 +255,13 @@ export function getAppIcon(client: Hyprland.Client): string {
     if (app?.iconName) return app.iconName;
 
     // Apps started with `nix run` have no entry in the database; read it from the store.
-    const nixEntry = getEntryInfo(getNixRunEntry(client) ?? '');
-    if (nixEntry?.iconName) return nixEntry.iconName;
+    const storeIcon = storeEntryIcon(getNixRunEntry(client) ?? '');
+    if (storeIcon) return storeIcon;
 
     // Fallback: use the client class as an icon name directly.
     // Most apps set their wm_class to match their icon name (e.g.
     // class "firefox" → icon "firefox", class "Code" → icon "code").
     return cls.toLowerCase();
-}
-
-export function getDesktopFileForClient(client: Hyprland.Client): string | null {
-    const app = getAppForClient(client);
-    return app?.entry || getNixRunEntry(client);
 }
 
 // ── App database auto-refresh ──
@@ -307,42 +297,6 @@ export function launchApp(application: Apps.Application) {
         GLib.spawn_command_line_async(`uwsm-app -t service -- ${application.entry}`);
     } catch (e) {
         logger.error('apps', `Failed to launch ${application.entry}:`, e);
-    }
-}
-
-/**
- * Launch a desktop file by entry name, regardless of whether it's in
- * the AstalApps database. Prefers uwsm-app but falls back to gtk-launch
- * for entries not found in the scanned desktop file index.
- * Encapsulates all shell commands so widgets stay clean.
- */
-export function launchDesktopFile(entry: string) {
-    // Desktop files of apps run with `nix run` live in the store, not in the database.
-    if (entry.startsWith('/')) {
-        try {
-            GLib.spawn_async(
-                null,
-                ['gio', 'launch', entry],
-                null,
-                GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.STDOUT_TO_DEV_NULL,
-                null
-            );
-        } catch (e) {
-            logger.error('apps', `Failed to launch ${entry}:`, e);
-        }
-        return;
-    }
-    // Try AstalApps lookup first
-    const app = exactQuery(entry.replace('.desktop', ''))?.[0];
-    if (app) {
-        launchApp(app);
-        return;
-    }
-    // Fallback for entries not in the scanned database
-    try {
-        GLib.spawn_command_line_async(`gtk-launch ${entry}`);
-    } catch (e) {
-        logger.error('apps', `Failed to launch ${entry}:`, e);
     }
 }
 

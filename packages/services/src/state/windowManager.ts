@@ -46,7 +46,6 @@ export default class WindowManager extends Object {
     #notifications: Astal.Window | null = null;
     #notificationCenter: Astal.Window | null = null;
     #settings: Gtk.Window | null = null;
-    #dock: Astal.Window | null = null;
     // ── Getters ──
 
     @property
@@ -92,11 +91,6 @@ export default class WindowManager extends Object {
     @property
     get settings() {
         return this.#settings;
-    }
-
-    @property
-    get dock() {
-        return this.#dock;
     }
 
     // ── Multi-window registration (bars, wallpapers, lockscreens) ──
@@ -161,18 +155,6 @@ export default class WindowManager extends Object {
     setSettings(win: Gtk.Window | null) {
         this.#settings = win;
         this.notify('settings');
-    }
-
-    registerDock(win: Astal.Window) {
-        this.#dock = win;
-        this.notify('dock');
-    }
-
-    unregisterDock(win: Astal.Window) {
-        if (this.#dock === win) {
-            this.#dock = null;
-            this.notify('dock');
-        }
     }
 
     setOverlay(_win: Astal.Window | null) {

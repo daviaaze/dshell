@@ -54,7 +54,7 @@ The Bar settings page exposes resource indicators and system monitoring options.
 | Graphs, process list, per-core CPU | enabled | Independent switches |
 | Temperature sensor path | empty | Empty requests automatic sensor selection |
 
-Existing bar placement, dock, tray, and module-visibility preferences remain available. The usage sampling interval is a configured cadence; graph history length does not imply a fixed 60-second time window.
+Existing bar placement, tray, and module-visibility preferences remain available. The usage sampling interval is a configured cadence; graph history length does not imply a fixed 60-second time window.
 
 ### Homelab metrics source
 

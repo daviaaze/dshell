@@ -95,8 +95,7 @@ class plus `OPAQUE_SURFACE_CSS` from
 [`common/surface.ts`](../packages/widgets/src/common/surface.ts), which sets
 `@window_bg_color` / `@window_fg_color`), not a transparent layer
 window wrapped around a card. Native GTK popovers keep their `.background`
-class and arrow; the dock context menu is the intentional `hasArrow={false}`
-exception. Do not globally replace native card colors; shadows are handled by
+class and arrow. Do not globally replace native card colors; shadows are handled by
 the scoped rule below.
 
 Some layer windows are intentionally transparent, because the window is
@@ -113,7 +112,7 @@ visible panel, not the window, carries the surface:
 
 Edge-attached panels use a 4px layer margin (matching Hyprland `gaps_out=4`),
 12px content inset, 8px ordinary spacing and 12px between major sections.
-Dense native menus use 8px content inset and 4px spacing. OSD, dock, and
+Dense native menus use 8px content inset and 4px spacing. OSD and
 transient feedback surfaces use compact 8px inset/spacing where applicable;
 OSD is centered with an intentional 24px bottom offset, not the edge-panel
 margin. Quick Settings includes its own header bar in its 12px inset budget;

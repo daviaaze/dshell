@@ -13,7 +13,6 @@ Greeter and share picker are standalone GTK applications. The picker source-sele
 | Surface | Current ownership and route | Source/spec |
 |---|---|---|
 | Bar | Per-monitor bar, configuration-driven edge; hosts launcher, indicators, clock/weather and workspace/window title. | [`bar/index.tsx`](../packages/widgets/src/bar/index.tsx), [bar spec](specs/bar.md) |
-| Dock | Pinned desktop entries plus unpinned running clients; setting-driven visibility and pinning. | [`dock/index.tsx`](../packages/widgets/src/dock/index.tsx), [dock spec](specs/dock.md) |
 | Launcher | Apps/clipboard search; query and open state in ShellState. | [`applauncher/index.tsx`](../packages/widgets/src/applauncher/index.tsx), [launcher spec](specs/applauncher.md) |
 | Quick Settings | Home/detail routes, control and data pages; notifications route to independent center. | [`quicksettings/index.tsx`](../packages/widgets/src/quicksettings/index.tsx), [spec](specs/quicksettings.md) |
 | Settings | 13 task rows and 21 mounted modules; native navigation split and a single search entry. | [`settings/index.tsx`](../packages/widgets/src/settings/index.tsx), [spec](specs/settings.md) |

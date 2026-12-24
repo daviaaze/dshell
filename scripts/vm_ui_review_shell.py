@@ -162,16 +162,6 @@ def run_review(t, theme: str, viewport: str) -> list[dict]:
                         "--path", str(node["path"]), "--name=" + node.get("native_name", node.get("name", "")),
                         "--text", value)
 
-    def setting(key, value=None):
-        environment = t.gsettings_environment()
-        command = shlex.join(["env", "-u", "GSETTINGS_SCHEMA_DIR", "-u", "XDG_DATA_DIRS",
-                              *[f"{key}={value}" for key, value in environment.items()]])
-        command += " gsettings "
-        schema = "com.caioasmuniz.shade_shell.bar"
-        if value is not None:
-            t.desktop("set guest bar preference", command + "set " + schema + " " + key + " " + shlex.quote(value))
-        return t.desktop("read guest bar preference", command + "get " + schema + " " + key).stdout.strip()
-
     def bars():
         saved = t.gsetting("position")
         try:
@@ -186,97 +176,6 @@ def run_review(t, theme: str, viewport: str) -> list[dict]:
             t.gsetting("position", saved)
 
     attempt("bar-four-edges", bars)
-
-    def dock():
-        saved = {key: setting(key) for key in ("dock-enabled", "dock-pinned-apps")}
-        review_app_path = None
-        started = False
-        try:
-            setting("dock-enabled", "true")
-            setting("dock-pinned-apps", "[]")
-            named("No applications pinned")
-            capture("dock-empty")
-            def discover_apps():
-                code = (
-                    "import os, subprocess\n"
-                    "pid = subprocess.check_output(['systemctl', '--user', 'show', "
-                    "'shade-shell.service', '-p', 'MainPID', '--value'], text=True).strip()\n"
-                    "exe = os.readlink('/proc/' + pid + '/exe')\n"
-                    "with open('/proc/' + pid + '/environ', 'rb') as stream:\n"
-                    "    env = dict(item.split(b'=', 1) for item in stream.read().split(bytes([0])) if b'=' in item)\n"
-                    "env = {key.decode(): value.decode() for key, value in env.items()}\n"
-                    "os.execvpe(exe, [exe, '-c', " +
-                    repr("const Gio=imports.gi.Gio; print(JSON.stringify(Gio.AppInfo.get_all()"
-                         ".filter(a=>a.should_show()).map(a=>({id:a.get_id(),name:a.get_display_name(),"
-                         "icon:a.get_icon()?.to_string()??null}))));")
-                    + "], env)\n"
-                )
-                return json.loads(t.desktop(
-                    "discover eligible guest desktop application",
-                    "python3 -c " + shlex.quote(code)
-                ).stdout.strip())
-            apps = discover_apps()
-            if not apps:
-                desktop_dir = t.desktop("read guest application data directory", "printf %s \"$HOME\"").stdout.strip() + "/.local/share/applications"
-                review_app_id = "shade-ui-review-" + str(time.time_ns()) + ".desktop"
-                review_app_path = desktop_dir + "/" + review_app_id
-                desktop_entry = ("[Desktop Entry]\nType=Application\nName=Shade UI Review Application\n"
-                                 "Exec=/usr/bin/true\nTerminal=false\nCategories=Utility;\n")
-                t.desktop("create guest-only desktop app fixture and refresh application database",
-                          "mkdir -p " + shlex.quote(desktop_dir) + " && printf %s "
-                          + shlex.quote(desktop_entry) + " > " + shlex.quote(review_app_path)
-                          + " && update-desktop-database " + shlex.quote(desktop_dir))
-                apps = t.wait_until("eligible guest review desktop application",
-                                    lambda: (found if (found := discover_apps()) else None), timeout=15)
-                apps = [app for app in apps if app["id"] == review_app_id]
-            if not apps:
-                raise RuntimeError("Guest Gio application registry did not load any eligible real desktop entry")
-            app = next((app for app in apps if app["id"] == "mpv.desktop"), apps[0])
-            setting("dock-pinned-apps", "[" + repr(app["id"]) + "]")
-            named(app["name"], contains=True)
-            capture("dock-pinned", {"desktop_file_id": app["id"], "display_name": app["name"], "icon": app.get("icon")})
-            t.start_pattern_window("Shade review running application " + "long title " * 25)
-            started = True
-            capture("dock-running", {"desktop_file_id": app["id"], "display_name": app["name"], "icon": app.get("icon")})
-            node = named(app["name"], role="button", contains=True)
-            measured = t.accessibility(
-                "measure exact dock button in native window coordinates", "find",
-                "--bus", str(node["bus"]), "--path", str(node["path"]),
-                "--name=" + node.get("native_name", node["name"]), "--role", node["role"], "--window-bounds")
-            bounds = measured.get("window_bounds")
-            if not isinstance(bounds, list) or len(bounds) != 4 or bounds[2] <= 0 or bounds[3] <= 0:
-                raise RuntimeError(f"Dock native allocation is invalid: {measured}")
-            surface = layer("shade-dock")
-            if (bounds[0] < 0 or bounds[1] < 0 or bounds[0] + bounds[2] > surface["w"]
-                    or bounds[1] + bounds[3] > surface["h"]):
-                raise RuntimeError(f"Dock native allocation does not fit mapped layer: {measured}, {surface}")
-            x = surface["x"] + bounds[0] + bounds[2] // 2
-            y = surface["y"] + bounds[1] + bounds[3] // 2
-            if not (surface["x"] <= x < surface["x"] + surface["w"]
-                    and surface["y"] <= y < surface["y"] + surface["h"]):
-                raise RuntimeError(f"Dock context point lies outside its layer: {(x, y)}, {surface}")
-            t.vnc("open actual dock item context menu", "move", str(x), str(y), "click", "3")
-            # Capture immediately; never pick one of the duplicate global Unpin
-            # nodes. The native item geometry and click context are evidence,
-            # but this does not claim an Unpin action was exercised.
-            capture("dock-context-menu", {
-                "activated_item": measured, "dock_layer": surface,
-                "pointer": [x, y], "interaction": "secondary pointer click",
-                "scope": "Immediate post-click visual evidence only; Unpin was not activated because AT-SPI matches are ambiguous.",
-            })
-        finally:
-            t.vnc("cancel dock context menu", "key", "esc")
-            if started:
-                t.stop_pattern_window()
-            for key, value in saved.items():
-                setting(key, value)
-            if review_app_path:
-                desktop_dir = review_app_path.rsplit("/", 1)[0]
-                t.desktop("remove exact guest review desktop fixture",
-                          "rm -f " + shlex.quote(review_app_path) + " && update-desktop-database "
-                          + shlex.quote(desktop_dir), check=False)
-
-    attempt("dock", dock)
 
     def launcher():
         t.activate_shell_action("toggle-applauncher")
