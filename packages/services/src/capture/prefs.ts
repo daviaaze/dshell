@@ -1,57 +1,20 @@
-import AstalWp from 'gi://AstalWp?version=0.1';
 import {property} from '@shade/core/decorators';
 import {Object, register} from 'gnim/gobject';
 import {getScreenCaptureSettings} from '../settings/screenCapture';
+import type {AudioSource} from './types';
+import {audioDeviceName} from './utils';
 
 /**
- * Recording preferences — audio toggle, input selection, quality, thumbnails.
+ * Recording preferences — quality, thumbnails and the audio device.
  * Backed by the `screen-capture` GSettings schema so the Settings page,
  * the capture overlay and the recorder pipeline all share one source of
  * truth.
  */
 @register
 export default class RecordingPrefs extends Object {
-    #selectedAudioInputName = 'System Default';
-
     /** GSettings group (lazy: resolved on first use, after boot). */
     #settings() {
         return getScreenCaptureSettings();
-    }
-
-    @property
-    get audio() {
-        return this.#settings().recordAudio();
-    }
-
-    set audio(value: boolean) {
-        if (this.audio === value) return;
-        this.#settings().setRecordAudio(value);
-        this.notify('audio');
-    }
-
-    @property
-    get selectedAudioInput() {
-        return this.#settings().audioInputId();
-    }
-
-    set selectedAudioInput(value: number) {
-        if (this.selectedAudioInput === value) return;
-        this.#settings().setAudioInputId(value);
-        // Update name for display
-        if (value === -1) {
-            this.#selectedAudioInputName = 'System Default';
-        } else {
-            const wp = AstalWp.get_default();
-            const mic = wp?.audio.get_microphone(value);
-            this.#selectedAudioInputName = mic?.description || `Input ${value}`;
-        }
-        this.notify('selected-audio-input');
-        this.notify('selected-audio-input-name');
-    }
-
-    @property
-    get selectedAudioInputName() {
-        return this.#selectedAudioInputName;
     }
 
     @property
@@ -78,9 +41,11 @@ export default class RecordingPrefs extends Object {
 
     /** Snapshot for the recorder pipeline. */
     snapshot() {
+        const audio = this.#settings().recordAudio();
+        const source = this.#settings().recordAudioSource() as AudioSource;
         return {
-            audio: this.audio,
-            input: this.selectedAudioInput,
+            audio,
+            device: audio ? audioDeviceName(source) : null,
             quality: this.recordingQuality,
         };
     }

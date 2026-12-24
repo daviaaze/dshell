@@ -125,7 +125,7 @@ export class Stage {
         if (captureBlocked()) return false;
         if (!this.#pixPath) {
             logger.error('screenshot', 'no stage texture for capture');
-            notifyCaptureFailed('No frozen frame available');
+            notifyCaptureFailed('A imagem congelada não está disponível. Capture de novo.');
             return false;
         }
 

@@ -8,6 +8,7 @@ import {fmtDuration} from '@shade/core/time';
 import {getApp} from '@shade/services/appHandle';
 import Screenshot from '@shade/services/capture/screenshot';
 import {getHyprland} from '@shade/services/hyprland';
+import {screenCaptureSettings} from '@shade/services/settings/screenCapture.gschema';
 import ShellState from '@shade/services/state/shellState';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {bind, computed, onCleanup} from 'gnim';
@@ -15,6 +16,7 @@ import {OPAQUE_SURFACE_CSS} from '../common/surface';
 
 export default () => {
     const ss = Screenshot.get_default();
+    const {recordAudio, recordAudioSource} = screenCaptureSettings();
     const hyprland = getHyprland();
     if (!hyprland) return null;
 
@@ -85,8 +87,12 @@ export default () => {
                         <Gtk.Label label="Gravando" cssClasses={['error', 'heading']} />
                         <Gtk.Label label={elapsedLabel} cssClasses={['monospace']} />
                         <Gtk.Image
-                            visible={bind(ss.prefs, 'audio')}
-                            iconName="audio-input-microphone-symbolic"
+                            visible={recordAudio}
+                            iconName={recordAudioSource.as((source) =>
+                                source === 'microphone'
+                                    ? 'audio-input-microphone-symbolic'
+                                    : 'audio-speakers-symbolic'
+                            )}
                             pixelSize={14}
                         />
                         <Gtk.Button

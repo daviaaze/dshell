@@ -8,7 +8,7 @@ import {bus} from '../bus';
 import {sendNotification} from '../notifications/send';
 import SessionLockService from '../session/sessionLockService';
 import ShellState from '../state/shellState';
-import {RecorderBackend, RecordingFormat} from './types';
+import {type AudioSource, RecorderBackend, RecordingFormat} from './types';
 
 // ── Constants ─────────────────────────────────────────────────────
 
@@ -60,7 +60,7 @@ export function createPrivateCaptureDirectory(purpose: 'stage' | 'screenshots'):
     // g_mkdtemp is not introspectable in GJS. mkdir with an unpredictable name
     // has the same exclusive-creation property and sets the mode atomically.
     if (GLib.mkdir(directory, 0o700) !== 0) {
-        throw new Error(`Could not create a private capture directory: ${directory}`);
+        throw new Error(`Não foi possível criar a pasta privada de captura: ${directory}`);
     }
     return directory;
 }
@@ -111,11 +111,19 @@ function resolveQualityWfRecorder(quality: number): number {
     return 28;
 }
 
-function resolveAudioInputName(audioInputId: number): string | undefined {
-    if (audioInputId === -1) return undefined;
-    const wp = AstalWp.get_default();
-    const mic = wp?.audio.get_microphone(audioInputId);
-    return mic?.name ?? undefined;
+/**
+ * Pulse source name (what both recorders open through pipewire-pulse) of the
+ * current default device: the output's monitor, or the input. Null if absent.
+ */
+export function audioDeviceName(
+    source: AudioSource,
+    audio: AstalWp.Audio | null | undefined = AstalWp.get_default()?.audio
+): string | null {
+    const endpoint = source === 'system' ? audio?.defaultSpeaker : audio?.defaultMicrophone;
+    // `endpoint.name` is media.name, which some USB devices do not set.
+    const node = endpoint?.get_pw_property('node.name');
+    if (!node) return null;
+    return source === 'system' ? `${node}.monitor` : node;
 }
 
 const WL_SCREENREC = 'wl-screenrec';
@@ -124,18 +132,14 @@ function buildWlScreenrecArgs(
     filename: string,
     geometry: string | undefined,
     output: string | undefined,
-    audio: boolean,
+    audioDevice: string | null,
     isWebm: boolean,
-    audioInputId: number,
     quality: number
 ): RecordingArgs {
     const args = [WL_SCREENREC, '-f', filename];
     if (geometry) args.push('-g', geometry);
     if (output) args.push('-o', output);
-    if (audio) args.push('--audio');
-
-    const micName = resolveAudioInputName(audioInputId);
-    if (micName) args.push('--audio-device', micName);
+    if (audioDevice) args.push('--audio', '--audio-device', audioDevice);
 
     args.push('--bitrate', resolveBitrateWlScreenrec(quality));
     if (isWebm) args.push('--codec', 'vp9');
@@ -147,22 +151,15 @@ function buildWfRecorderArgs(
     filename: string,
     geometry: string | undefined,
     output: string | undefined,
-    audio: boolean,
+    audioDevice: string | null,
     isWebm: boolean,
-    audioInputId: number,
     quality: number
 ): RecordingArgs {
     const args = ['wf-recorder', '-f', filename, '-y'];
     if (geometry) args.push('-g', geometry);
     if (output) args.push('-o', output);
-    if (audio) {
-        // wf-recorder: -a[=DEVICE]. DEVICE is a PipeWire node id
-        // (e.g. pipewire_node.restore.id=42) or a Pulse source name.
-        if (audioInputId !== -1) {
-            args.push(`--audio=pipewire_node.restore.id=${audioInputId}`);
-        } else {
-            args.push('-a');
-        }
+    if (audioDevice) {
+        args.push(`--audio=${audioDevice}`);
         if (isWebm) args.push('-C', 'libopus');
     }
 
@@ -177,24 +174,14 @@ export function buildRecordingArgs(
     filename: string,
     geometry: string | undefined,
     output: string | undefined,
-    audio: boolean,
+    audioDevice: string | null,
     format: RecordingFormat = RecordingFormat.MP4,
-    audioInputId: number = -1,
     quality: number = 1
 ): RecordingArgs {
     const isWebm = format === RecordingFormat.WEBM;
-    if (backend === RecorderBackend.WL_SCREENREC) {
-        return buildWlScreenrecArgs(
-            filename,
-            geometry,
-            output,
-            audio,
-            isWebm,
-            audioInputId,
-            quality
-        );
-    }
-    return buildWfRecorderArgs(filename, geometry, output, audio, isWebm, audioInputId, quality);
+    const build =
+        backend === RecorderBackend.WL_SCREENREC ? buildWlScreenrecArgs : buildWfRecorderArgs;
+    return build(filename, geometry, output, audioDevice, isWebm, quality);
 }
 
 // ── Backend resolution ───────────────────────────────────────────
@@ -246,12 +233,12 @@ export async function finalizeImage(filename: string, area: boolean): Promise<vo
     requireCaptureFile(filename);
     try {
         await copyImageToClipboard(filename);
-        notify('Screenshot saved', filename, 'camera-photo-symbolic');
+        notify('Captura salva', filename, 'camera-photo-symbolic');
     } catch (error) {
         logger.warn('screenshot', 'image saved, but clipboard copy failed:', error);
         notify(
-            'Screenshot saved',
-            `${filename}\nCould not copy the image to the clipboard.`,
+            'Captura salva',
+            `${filename}\nNão foi possível copiar a imagem para a área de transferência.`,
             'dialog-warning-symbolic'
         );
     }
@@ -266,7 +253,7 @@ export async function finalizeImage(filename: string, area: boolean): Promise<vo
 /** Shared failure notification for capture paths. */
 export function notifyCaptureFailed(detail: string): void {
     publishCapture({state: 'error', message: detail});
-    notify('Screenshot failed', detail, 'dialog-error-symbolic');
+    notify('Falha na captura', detail, 'dialog-error-symbolic');
 }
 
 // ── Image clipboard copy ─────────────────────────────────────────

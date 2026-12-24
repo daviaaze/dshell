@@ -16,6 +16,8 @@ export enum RecordingFormat {
     WEBM = 1,
 }
 
+export type AudioSource = 'system' | 'microphone';
+
 export interface VirtualMonitor {
     name: string;
     resolution: string;

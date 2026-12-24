@@ -17,11 +17,12 @@ import {
 } from './utils';
 
 const ICON_ERROR = 'dialog-error-symbolic';
-const MSG_RECORDING_FAILED = 'Recording failed';
+const MSG_RECORDING_FAILED = 'Falha na gravação';
+const STDERR_TAIL_LINES = 5;
 
 export interface RecorderHooks {
-    /** Current audio settings from the Screenshot service. */
-    getAudioSettings(): {audio: boolean; input: number; quality: number};
+    /** Current settings from the Screenshot service; `device` is null when audio is off or absent. */
+    getAudioSettings(): {audio: boolean; device: string | null; quality: number};
     /** Show the recording boundary for a global-compositor geometry. */
     showBoundary(geometry: BoundaryGeometry): void;
     hideBoundary(): void;
@@ -50,7 +51,8 @@ export class Recorder {
 
     #state: RecorderState = 'idle';
     #process: Process | null = null;
-    #exitHandlerId = 0;
+    #handlerIds: number[] = [];
+    #audioMissing = false;
     #startTime = 0;
     #file = '';
     #durationTimer: number | null = null;
@@ -96,15 +98,14 @@ export class Recorder {
         const effectiveOutput =
             options.output ?? (options.geometry ? undefined : getHyprland()?.focusedMonitor?.name);
 
-        const {audio, input, quality} = this.#hooks.getAudioSettings();
+        const {audio, device, quality} = this.#hooks.getAudioSettings();
         const {args, backendName} = buildRecordingArgs(
             backend,
             filename,
             options.geometry ? toGrimGeometry(options.geometry) : undefined,
             effectiveOutput,
-            audio,
+            device,
             format,
-            input,
             quality
         );
 
@@ -118,6 +119,7 @@ export class Recorder {
             return;
         }
 
+        this.#audioMissing = audio && !device;
         this.#initState(proc, filename, backendName, forceBackend);
         this.#startDurationTimer();
 
@@ -125,9 +127,17 @@ export class Recorder {
             this.#hooks.showBoundary(options.geometry);
         }
 
-        this.#exitHandlerId = proc.connect('exit', () =>
-            this.#onExit(proc, options, backend, pref)
-        );
+        const stderr: string[] = [];
+        this.#handlerIds = [
+            proc.connect('stderr', (_proc: Process, line: string) => {
+                stderr.push(line);
+                if (stderr.length > STDERR_TAIL_LINES) stderr.shift();
+            }),
+            proc.connect('exit', (_proc: Process, code: number, signaled: boolean) => {
+                const status = `${signaled ? 'signal' : 'code'} ${code}`;
+                this.#onExit(proc, options, backend, pref, status, stderr);
+            }),
+        ];
     }
 
     stop() {
@@ -158,8 +168,7 @@ export class Recorder {
         this.#process = null;
         this.#state = 'idle';
         if (!proc) return;
-        proc.disconnect(this.#exitHandlerId);
-        this.#exitHandlerId = 0;
+        for (const id of this.#handlerIds) proc.disconnect(id);
         try {
             proc.signal(2);
         } catch {
@@ -216,25 +225,31 @@ export class Recorder {
         proc: Process,
         options: {geometry?: BoundaryGeometry; output?: string},
         backend: RecorderBackend,
-        pref: RecorderBackend
+        pref: RecorderBackend,
+        status: string,
+        stderr: string[]
     ) {
         if (proc !== this.#process) return;
         const durationMs = Date.now() - this.#startTime;
         const durationStr = formatDuration(durationMs);
-        const success = this.#state === 'stopping' || durationMs >= 1000;
-        const name = this.#backendName || '';
-        this.#exitHandlerId = 0;
+        const requested = this.#state === 'stopping';
+        const name = this.#backendName;
+        const summary = `${name} exited after ${durationStr} (${durationMs}ms, ${status})`;
+
+        if (requested) {
+            logger.info('screenshot', summary);
+        } else {
+            logger.error('screenshot', `${summary} unasked: ${stderr.join(' | ')}`);
+        }
 
         if (
-            !success &&
+            !requested &&
+            durationMs < 1000 &&
             !this.#isRetry &&
             backend === RecorderBackend.WL_SCREENREC &&
             pref === RecorderBackend.AUTO
         ) {
-            logger.warn(
-                'screenshot',
-                `${name} exited after ${durationMs}ms; retrying with wf-recorder`
-            );
+            logger.warn('screenshot', 'retrying with wf-recorder');
             this.#reset();
             if (captureBlocked()) {
                 // start() would refuse silently and leave the busy feedback stuck.
@@ -248,11 +263,12 @@ export class Recorder {
 
         logger.info('screenshot', `${name} exited after ${durationStr} (${durationMs}ms)`);
 
-        if (
-            success &&
-            this.#state === 'stopping' &&
-            !GLib.file_test(this.#file, GLib.FileTest.EXISTS)
-        ) {
+        this.#reset();
+        this.#hooks.notifyState();
+    }
+
+    #announce(requested: boolean, durationStr: string) {
+        if (requested && !GLib.file_test(this.#file, GLib.FileTest.EXISTS)) {
             // Stopped before the recorder created its file: a cancelled start, not a failure.
             publishCapture({state: 'idle'});
         } else if (success) {
@@ -275,9 +291,27 @@ export class Recorder {
             publishCapture({state: 'error', message});
             notify(MSG_RECORDING_FAILED, message, ICON_ERROR);
         }
+        const audioNote = this.#audioMissing
+            ? '\nSem áudio: o dispositivo escolhido não foi encontrado.'
+            : '';
 
-        this.#reset();
-        this.#hooks.notifyState();
+        if (!requested) {
+            const title = fileError ? MSG_RECORDING_FAILED : 'Gravação interrompida';
+            const message = fileError
+                ? `A gravação parou após ${durationStr} sem gerar um arquivo utilizável. Confira o espaço em disco e o alvo e grave de novo.`
+                : `A gravação parou sozinha após ${durationStr}. Confira o arquivo parcial: ${this.#file}`;
+            publishCapture({state: 'error', message});
+            notify(title, message + audioNote, ICON_ERROR);
+        } else if (fileError) {
+            publishCapture({state: 'error', message: fileError});
+        } else {
+            publishCapture({state: 'result', kind: 'recording', path: this.#file});
+            notify(
+                'Gravação concluída',
+                `Duração: ${durationStr}\nSalva em: ${this.#file}${audioNote}`,
+                'media-playback-stop-symbolic'
+            );
+        }
     }
 
     #reset() {

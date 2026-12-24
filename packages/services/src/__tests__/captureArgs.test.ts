@@ -6,7 +6,12 @@
  */
 
 import {RecorderBackend, RecordingFormat} from '../capture/types';
-import {buildRecordingArgs, formatDuration, resolveBackend} from '../capture/utils';
+import {
+    audioDeviceName,
+    buildRecordingArgs,
+    formatDuration,
+    resolveBackend,
+} from '../capture/utils';
 import {describe, expect, it, run} from './test-runner';
 
 describe('buildRecordingArgs', () => {
@@ -16,7 +21,7 @@ describe('buildRecordingArgs', () => {
             'out.mp4',
             undefined,
             undefined,
-            false
+            null
         );
         expect(backendName).toBe('wl-screenrec');
         expect(args[0]).toBe('wl-screenrec');
@@ -31,9 +36,8 @@ describe('buildRecordingArgs', () => {
                 'o.mp4',
                 undefined,
                 undefined,
-                false,
+                null,
                 RecordingFormat.MP4,
-                -1,
                 quality
             ).args.join(' ');
         expect(q(0).includes('--bitrate 2 MB')).toBe(true);
@@ -43,22 +47,19 @@ describe('buildRecordingArgs', () => {
         expect(q(0).includes('--quality')).toBe(false);
     });
 
-    it('wl-screenrec: adds geometry, output, audio and webm codec', () => {
+    it('wl-screenrec: adds geometry, output and webm codec', () => {
         const {args} = buildRecordingArgs(
             RecorderBackend.WL_SCREENREC,
             'o.webm',
             '0,0 100x100',
             'DP-1',
-            true,
+            null,
             RecordingFormat.WEBM
         );
         const s = args.join(' ');
         expect(s.includes('-g 0,0 100x100')).toBe(true);
         expect(s.includes('-o DP-1')).toBe(true);
-        expect(s.includes('--audio')).toBe(true);
         expect(s.includes('--codec vp9')).toBe(true);
-        // no mic id → no --audio-device
-        expect(s.includes('--audio-device')).toBe(false);
     });
 
     it('wf-recorder: always includes -y and crf', () => {
@@ -67,7 +68,7 @@ describe('buildRecordingArgs', () => {
             'out.mp4',
             undefined,
             undefined,
-            false
+            null
         );
         expect(backendName).toBe('wf-recorder');
         expect(args.join(' ').includes('-f out.mp4 -y')).toBe(true);
@@ -81,9 +82,8 @@ describe('buildRecordingArgs', () => {
                 'o.mp4',
                 undefined,
                 undefined,
-                false,
+                null,
                 RecordingFormat.MP4,
-                -1,
                 quality
             ).args.join(' ');
         expect(q(0).includes('crf=33')).toBe(true);
@@ -91,52 +91,59 @@ describe('buildRecordingArgs', () => {
         expect(q(2).includes('crf=23')).toBe(true);
     });
 
-    it('wf-recorder: audio+webm adds libopus, no-audio webm adds libvpx', () => {
-        const withAudio = buildRecordingArgs(
-            RecorderBackend.WF_RECORDER,
-            'o.webm',
-            undefined,
-            undefined,
-            true,
-            RecordingFormat.WEBM
-        ).args.join(' ');
-        expect(withAudio.includes('-a')).toBe(true);
-        expect(withAudio.includes('-C libopus')).toBe(true);
-        expect(withAudio.includes('-c libvpx')).toBe(true);
-
-        const noAudio = buildRecordingArgs(
-            RecorderBackend.WF_RECORDER,
-            'o.webm',
-            undefined,
-            undefined,
-            false,
-            RecordingFormat.WEBM
-        ).args.join(' ');
-        expect(noAudio.includes('-a ')).toBe(false);
-        expect(noAudio.includes('-C libopus')).toBe(false);
+    it('wf-recorder: webm with audio adds libopus, without audio does not', () => {
+        const webm = (device: string | null) =>
+            buildRecordingArgs(
+                RecorderBackend.WF_RECORDER,
+                'o.webm',
+                undefined,
+                undefined,
+                device,
+                RecordingFormat.WEBM
+            ).args.join(' ');
+        expect(webm('mic').includes('-C libopus')).toBe(true);
+        expect(webm('mic').includes('-c libvpx')).toBe(true);
+        expect(webm(null).includes('-C libopus')).toBe(false);
     });
+});
 
-    it('wf-recorder: pipewire node id only when provided', () => {
-        const withMic = buildRecordingArgs(
-            RecorderBackend.WF_RECORDER,
-            'o.mp4',
-            undefined,
-            undefined,
-            true,
-            RecordingFormat.MP4,
-            42
-        ).args.join(' ');
-        expect(withMic.includes('pipewire_node.restore.id=42')).toBe(true);
+describe('recording audio choice', () => {
+    const endpoint = (node: string | null) => ({get_pw_property: () => node});
+    const audio = (speaker: string | null, microphone: string | null) =>
+        ({
+            defaultSpeaker: endpoint(speaker),
+            defaultMicrophone: endpoint(microphone),
+        }) as unknown as Parameters<typeof audioDeviceName>[1];
+    const present = audio('alsa_output.speaker', 'alsa_input.usb_mic');
+    const absent = audio(null, null);
+    const audioArgs = (backend: RecorderBackend, device: string | null) =>
+        buildRecordingArgs(backend, 'o.mp4', undefined, undefined, device).args.filter(
+            (arg) => arg === '-a' || arg.startsWith('--audio') || arg.startsWith('alsa_')
+        );
+    const cases = [
+        {choice: 'off', device: null, wl: [], wf: []},
+        {
+            choice: 'system',
+            device: audioDeviceName('system', present),
+            wl: ['--audio', '--audio-device', 'alsa_output.speaker.monitor'],
+            wf: ['--audio=alsa_output.speaker.monitor'],
+        },
+        {
+            choice: 'microphone',
+            device: audioDeviceName('microphone', present),
+            wl: ['--audio', '--audio-device', 'alsa_input.usb_mic'],
+            wf: ['--audio=alsa_input.usb_mic'],
+        },
+        {choice: 'missing output', device: audioDeviceName('system', absent), wl: [], wf: []},
+        {choice: 'missing input', device: audioDeviceName('microphone', absent), wl: [], wf: []},
+    ];
 
-        const noMic = buildRecordingArgs(
-            RecorderBackend.WF_RECORDER,
-            'o.mp4',
-            undefined,
-            undefined,
-            true
-        ).args.join(' ');
-        expect(noMic.includes('pipewire_node.restore.id')).toBe(false);
-    });
+    for (const {choice, device, wl, wf} of cases) {
+        it(`${choice}: both recorders get the matching audio arguments`, () => {
+            expect(audioArgs(RecorderBackend.WL_SCREENREC, device)).toEqual(wl);
+            expect(audioArgs(RecorderBackend.WF_RECORDER, device)).toEqual(wf);
+        });
+    }
 });
 
 describe('formatDuration', () => {

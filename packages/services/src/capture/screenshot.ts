@@ -187,7 +187,7 @@ export default class Screenshot extends Object {
             this.overlayQuick = false;
             this.#setCapture({
                 state: 'error',
-                message: 'Could not capture the screen for selection.',
+                message: 'Não foi possível capturar a tela para a seleção. Tente de novo.',
             });
             return;
         }

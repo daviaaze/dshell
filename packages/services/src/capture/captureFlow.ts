@@ -52,7 +52,11 @@ export async function slurpGeometry(): Promise<BoundaryGeometry | null> {
     const slurp = Process.findBinary('slurp');
     if (!slurp) {
         logger.error('screenshot', 'slurp not found on PATH');
-        notify('Screenshot failed', 'slurp is not installed', 'dialog-error-symbolic');
+        notify(
+            'Falha na captura',
+            'O slurp não está instalado. Instale-o ou use o painel.',
+            'dialog-error-symbolic'
+        );
         return null;
     }
     try {

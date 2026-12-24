@@ -6,6 +6,7 @@ import {getScreenCaptureSettings} from '@shade/services/settings/screenCapture';
 import {bind} from 'gnim';
 import {LinkedBox} from '../../common/linkedBox';
 import {QuickControlButton} from '../../common/quickControlButton';
+import {AudioChoice} from '../../settings/screenCapture';
 import type {QuickDetailButton} from './quickButton';
 
 // Run selector/overlay actions after navigation has yielded the input grab.
@@ -55,23 +56,15 @@ function RecordingSection({ss}: {ss: Screenshot}) {
     );
 }
 
-/** Record-audio checkbox and WebM/MP4 format toggle. */
+/** Recording audio choice and WebM/MP4 format toggle. */
 function PrefsSection({
-    screenshot,
     captureSettings,
 }: {
-    screenshot: Screenshot;
     captureSettings: ReturnType<typeof getScreenCaptureSettings>;
 }) {
     return (
-        <Gtk.Box spacing={12} orientation={Gtk.Orientation.HORIZONTAL} marginStart={4}>
-            <Gtk.CheckButton
-                label="Gravar áudio"
-                active={bind(screenshot.prefs, 'audio')}
-                onNotifyActive={({active}) => {
-                    if (screenshot.prefs.audio !== active) screenshot.prefs.audio = active;
-                }}
-            />
+        <Gtk.Box spacing={8} orientation={Gtk.Orientation.VERTICAL} marginStart={4}>
+            <AudioChoice />
             {/* WebM (VP9). Unchecked = MP4 (H.264), the default. */}
             <Gtk.CheckButton
                 label="WebM"
@@ -133,7 +126,7 @@ export default (onOpen: (self: Gtk.Button) => void): QuickDetailButton => {
             <Gtk.Separator />
             <RecordingSection ss={screenshot} />
             <Gtk.Separator />
-            <PrefsSection screenshot={screenshot} captureSettings={captureSettings} />
+            <PrefsSection captureSettings={captureSettings} />
             <Gtk.Separator />
             <VirtualMonitorButton screenshot={screenshot} captureSettings={captureSettings} />
         </Gtk.Box>

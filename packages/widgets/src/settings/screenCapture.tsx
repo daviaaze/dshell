@@ -2,53 +2,74 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {screenCaptureSettings} from '@shade/services/settings/screenCapture.gschema';
-import {type Accessor, onCleanup} from 'gnim';
+import {type Accessor, computed, onCleanup} from 'gnim';
 
 const VIRTUAL_MONITOR_FPS_MIN = 1;
 const VIRTUAL_MONITOR_FPS_MAX = 144;
 
 type Settings = ReturnType<typeof screenCaptureSettings>;
 
-/** ActionRow with a round ToggleGroup bound to an int or string enum setting. */
-function EnumToggleRow({
-    title,
-    value,
-    fallback,
-    setter,
-    toggles,
-}: {
-    title: string;
+interface EnumToggleProps {
     value: Accessor<number | string>;
     fallback: number | string;
     setter: (v: string | number) => void;
     toggles: readonly {name: string; label: string; iconName?: string}[];
-}) {
+}
+
+/** Round ToggleGroup bound to an int or string enum setting. */
+function EnumToggleGroup({value, fallback, setter, toggles}: EnumToggleProps) {
+    return (
+        <Adw.ToggleGroup
+            cssClasses={['round']}
+            valign={Gtk.Align.CENTER}
+            ref={(self) => {
+                for (const toggle of toggles) self.add(new Adw.Toggle(toggle));
+                self.activeName = String(value.peek() ?? fallback);
+                const changed = self.connect('notify::active-name', () => {
+                    const name = String(self.activeName ?? '');
+                    if (name !== String(value.peek())) {
+                        const numeric = Number(name);
+                        setter(name !== '' && !Number.isNaN(numeric) ? numeric : name);
+                    }
+                });
+                const unsubscribe = value.subscribe(() => {
+                    self.activeName = String(value.peek());
+                });
+                onCleanup(() => {
+                    unsubscribe();
+                    self.disconnect(changed);
+                    self.remove_all();
+                });
+            }}
+        />
+    );
+}
+
+function EnumToggleRow({title, ...toggle}: EnumToggleProps & {title: string}) {
     return (
         <Adw.ActionRow title={title}>
-            <Adw.ToggleGroup
-                cssClasses={['round']}
-                valign={Gtk.Align.CENTER}
-                ref={(self) => {
-                    for (const toggle of toggles) self.add(new Adw.Toggle(toggle));
-                    self.activeName = String(value.peek() ?? fallback);
-                    const changed = self.connect('notify::active-name', () => {
-                        const name = String(self.activeName ?? '');
-                        if (name !== String(value.peek())) {
-                            const numeric = Number(name);
-                            setter(name !== '' && !Number.isNaN(numeric) ? numeric : name);
-                        }
-                    });
-                    const unsubscribe = value.subscribe(() => {
-                        self.activeName = String(value.peek());
-                    });
-                    onCleanup(() => {
-                        unsubscribe();
-                        self.disconnect(changed);
-                        self.remove_all();
-                    });
-                }}
-            />
+            <EnumToggleGroup {...toggle} />
         </Adw.ActionRow>
+    );
+}
+
+/** Recording audio choice, shared by every surface that offers it. */
+export function AudioChoice() {
+    const settings = screenCaptureSettings();
+    return (
+        <EnumToggleGroup
+            value={computed(() => (settings.recordAudio() ? settings.recordAudioSource() : 'off'))}
+            fallback={'system'}
+            setter={(choice) => {
+                if (choice !== 'off') settings.setRecordAudioSource(String(choice));
+                settings.setRecordAudio(choice !== 'off');
+            }}
+            toggles={[
+                {name: 'off', label: 'Sem áudio'},
+                {name: 'system', label: 'Sistema'},
+                {name: 'microphone', label: 'Microfone'},
+            ]}
+        />
     );
 }
 
@@ -94,12 +115,9 @@ function RecordingGroup({settings}: {settings: Settings}) {
                 ]}
             />
 
-            <Adw.SwitchRow
-                title={'Gravar áudio do sistema'}
-                subtitle={'Incluir áudio do sistema por padrão.'}
-                active={settings.recordAudio}
-                onNotifyActive={(self) => settings.setRecordAudio(self.active)}
-            />
+            <Adw.ActionRow title={'Áudio'}>
+                <AudioChoice />
+            </Adw.ActionRow>
         </Adw.PreferencesGroup>
     );
 }

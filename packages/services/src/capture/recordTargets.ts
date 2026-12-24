@@ -12,7 +12,7 @@ import type {BoundaryGeometry, ScreenshotHandle} from './types';
 import {captureBlocked, notify, publishCapture} from './utils';
 
 const ICON_ERROR = 'dialog-error-symbolic';
-const MSG_RECORDING_FAILED = 'Recording failed';
+const MSG_RECORDING_FAILED = 'Falha na gravação';
 
 /**
  * "Record X" entry points — resolve a target (area/output/window) into either
@@ -54,7 +54,7 @@ export function recordOutput(ss: ScreenshotHandle, outputName?: string) {
     }
     if (!outputName) {
         logger.error('screenshot', 'no output name, cannot record output');
-        notify(MSG_RECORDING_FAILED, 'No monitor found', ICON_ERROR);
+        notify(MSG_RECORDING_FAILED, 'Nenhum monitor encontrado. Escolha outro alvo.', ICON_ERROR);
         return;
     }
     ss.startRecording({output: outputName});
@@ -88,12 +88,16 @@ export function recordWindowByAddress(ss: ScreenshotHandle, address: string) {
         );
     } catch (error) {
         logger.error('screenshot', `failed to query window geometry: ${error}`);
-        notify(MSG_RECORDING_FAILED, 'Window geometry unavailable', ICON_ERROR);
+        notify(
+            MSG_RECORDING_FAILED,
+            'Não foi possível ler a posição da janela. Tente de novo.',
+            ICON_ERROR
+        );
         return;
     }
     if (!target) {
         logger.error('screenshot', `window with address ${address} not found`);
-        notify(MSG_RECORDING_FAILED, 'Window not found', ICON_ERROR);
+        notify(MSG_RECORDING_FAILED, 'Janela não encontrada. Escolha outra.', ICON_ERROR);
         return;
     }
     const geometry = clientGeometry(target);
@@ -117,17 +121,25 @@ export function recordWindow(ss: ScreenshotHandle) {
         }
     } catch (error) {
         logger.error('screenshot', `failed to query focused window geometry: ${error}`);
-        notify(MSG_RECORDING_FAILED, 'Window geometry unavailable', ICON_ERROR);
+        notify(
+            MSG_RECORDING_FAILED,
+            'Não foi possível ler a posição da janela. Tente de novo.',
+            ICON_ERROR
+        );
         return;
     }
     if (!focusedAddress) {
         logger.error('screenshot', 'no focused client, cannot record window');
-        notify(MSG_RECORDING_FAILED, 'No window focused', ICON_ERROR);
+        notify(
+            MSG_RECORDING_FAILED,
+            'Nenhuma janela em foco. Clique em uma e tente de novo.',
+            ICON_ERROR
+        );
         return;
     }
     if (!target) {
         logger.error('screenshot', `focused window ${focusedAddress} not found`);
-        notify(MSG_RECORDING_FAILED, 'Window not found', ICON_ERROR);
+        notify(MSG_RECORDING_FAILED, 'Janela não encontrada. Escolha outra.', ICON_ERROR);
         return;
     }
     const geometry = clientGeometry(target);

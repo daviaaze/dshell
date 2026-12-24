@@ -24,6 +24,11 @@ export const screenCaptureSettings = defineSettings('screen-capture', (s) =>
             default: true,
             summary: 'Enable audio recording by default',
         })
+        .key('record-audio-source', 's', {
+            default: 'system',
+            summary:
+                'Audio recorded when enabled (system = default output, microphone = default input)',
+        })
         .key('show-recording-boundary', 'b', {
             default: true,
             summary: 'Show red border around recorded/shared area',
@@ -43,10 +48,6 @@ export const screenCaptureSettings = defineSettings('screen-capture', (s) =>
         .key('overlay-freeze-enabled', 'b', {
             default: true,
             summary: 'Freeze screen when opening the capture overlay',
-        })
-        .key('audio-input-id', 'i', {
-            default: -1,
-            summary: 'PipeWire node ID for recording audio input (-1 = system default)',
         })
         .key('recording-quality', 'i', {
             default: 1,

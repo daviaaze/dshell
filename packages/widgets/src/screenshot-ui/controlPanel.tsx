@@ -6,6 +6,7 @@ import type Screenshot from '@shade/services/capture/screenshot';
 import {getScreenCaptureSettings} from '@shade/services/settings/screenCapture';
 import {type Accessor, bind} from 'gnim';
 import {OPAQUE_SURFACE_CSS} from '../common/surface';
+import {AudioChoice} from '../settings/screenCapture';
 
 interface ModeTabProps {
     label: string;
@@ -224,19 +225,13 @@ export const ControlPanel = ({
                                 <Gtk.Label label={targetSummary} wrap selectable xalign={0} />
                             </Gtk.Expander>
                             <Gtk.Box
-                                orientation={Gtk.Orientation.HORIZONTAL}
-                                spacing={16}
+                                orientation={Gtk.Orientation.VERTICAL}
+                                spacing={8}
                                 visible={bind(ss, 'selectedMode').as(
                                     (mode) => mode === 'recording'
                                 )}
                             >
-                                <Gtk.CheckButton
-                                    label="Áudio"
-                                    active={bind(ss.prefs, 'audio')}
-                                    onNotifyActive={({active}) => {
-                                        if (ss.prefs.audio !== active) ss.prefs.audio = active;
-                                    }}
-                                />
+                                <AudioChoice />
                                 <Gtk.CheckButton
                                     label="Borda da gravação"
                                     active={captureSettings.showRecordingBoundary}

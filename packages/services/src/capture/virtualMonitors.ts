@@ -54,7 +54,7 @@ export async function createVirtualMonitor(
         let tracked = false;
         try {
             if (hasOutput((await compositor.displaySnapshot()).all, name)) {
-                throw new Error('The requested virtual output already exists');
+                throw new Error('A saída virtual pedida já existe');
             }
             // Track the exact requested name before any creation await, so a
             // partial failure cannot lose our rollback/cleanup handle.
@@ -76,7 +76,7 @@ export async function createVirtualMonitor(
                 });
                 await promise;
             }
-            if (!found) throw new Error('Hyprland did not register the requested headless output');
+            if (!found) throw new Error('O Hyprland não registrou a saída virtual');
 
             await compositor.applyMonitor({
                 name,
@@ -100,7 +100,7 @@ export async function createVirtualMonitor(
             }
             const message = error instanceof Error ? error.message : String(error);
             logger.error('screenshot', `failed to create virtual monitor: ${message}`);
-            notify('Virtual monitor', `Could not create virtual monitor: ${message}`, ICON_ERROR);
+            notify('Monitor virtual', `Não foi possível criar o monitor: ${message}`, ICON_ERROR);
             return null;
         }
     });
