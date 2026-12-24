@@ -11,6 +11,15 @@ Shade is a GTK4/libadwaita desktop shell for Hyprland, with a greetd sign-in app
 - [Feature specifications](docs/specs/): source-linked references; older specifications may not match the current implementation.
 - [VM radio testing](docs/vm-radio-testing.md): isolated guest Wi-Fi and Bluetooth test setup.
 
+## Versions
+
+`version` in `package.json` is the only place the version is written; the build
+reads it from there. It follows [semantic versioning](https://semver.org) below
+1.0: fixes raise the last number, while new features, and removing or renaming a
+setting, shortcut or module option, raise the middle one. Each release is a
+`bump: X.Y.Z` commit tagged `vX.Y.Z`. The tags from v0.3.0 to v0.9.0 were added
+later and mark the last revision installed in each month.
+
 ## Dependency updates
 
 Run `nix flake update` to update Astal, Hyprland and nixpkgs. Keep Hyprland's
