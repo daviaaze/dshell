@@ -151,6 +151,18 @@ function handleKeyPressed(state: SwitcherState, keyval: number): boolean {
     return action ? action() : false;
 }
 
+/**
+ * Open the selected window once every shortcut already pressed has been read. Shortcuts come through
+ * Hyprland's socket and the release of Super through Wayland: after a stall the release can be read
+ * first, and an Esc pressed before it would find the list closed and lock the session instead.
+ */
+function pickWhenSettled(state: SwitcherState) {
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        if (switcherWindow?.visible) pickSelected(state);
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
 function handleKeyReleased(state: SwitcherState, keyval: number): boolean {
     const isSuper =
         keyval === Gdk.KEY_Super_L ||
@@ -159,7 +171,7 @@ function handleKeyReleased(state: SwitcherState, keyval: number): boolean {
         keyval === Gdk.KEY_Meta_R;
     if (isSuper && !state.superReleased) {
         state.superReleased = true;
-        pickSelected(state);
+        pickWhenSettled(state);
         return true;
     }
     return false;
@@ -178,7 +190,7 @@ function pickIfReleased(state: SwitcherState, window: Gtk.Window) {
     const keyboard = window.get_display().get_default_seat()?.get_keyboard();
     if (!keyboard || state.heldStep === null) return;
     const held = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK;
-    if (!(keyboard.get_modifier_state() & held)) pickSelected(state);
+    if (!(keyboard.get_modifier_state() & held)) pickWhenSettled(state);
 }
 
 export default () => {
