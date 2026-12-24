@@ -68,7 +68,6 @@
         tray
         wireplumber
         astal4
-        wl
       ];
 
       nativeBuildInputs = with pkgs; [

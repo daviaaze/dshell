@@ -312,14 +312,6 @@ function weatherKeys<T extends TypedKeyLike[], E extends EnumKeyLike[], F extend
             default: 0.0,
             summary: 'Unix timestamp of next sunset (set by Weather service)',
         })
-        .key('experimental-wayland-monitors', 'b', {
-            default: false,
-            summary: 'Use AstalWl for Wayland-native monitor tracking (experimental)',
-            description:
-                'When enabled, replaces Gdk.Monitor tracking with AstalWl.Output for ' +
-                'Wayland-native monitor enumeration. The monitors array and all widget ' +
-                'interfaces remain unchanged. Disable to instantly revert to Gdk tracking.',
-        })
         .key('launcher-shortcut-badges', 'b', {
             default: true,
             summary: 'Show configured compositor shortcuts in the application launcher',
