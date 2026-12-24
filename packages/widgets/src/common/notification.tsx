@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import type Notifd from 'gi://AstalNotifd';
+import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -16,6 +17,11 @@ import {
     onCleanup,
     prop,
 } from 'gnim';
+import {
+    distinctImage,
+    parseNotificationBody,
+    resolveNotificationImage,
+} from './notificationContent';
 import {
     actionButtons,
     hasDefaultAction,
@@ -91,14 +97,40 @@ function tickWhileMapped(widget: Gtk.Widget, tick: () => number | null): () => v
     return run;
 }
 
-/** Pango rejects unbalanced or unknown tags; render those bodies as literal text. */
-function isValidMarkup(text: string): boolean {
-    try {
-        Pango.parse_markup(text, -1, '\0');
-        return true;
-    } catch {
-        return false;
-    }
+const hasIcon = (name: string) =>
+    Gtk.IconTheme.get_for_display(Gdk.Display.get_default() as Gdk.Display).has_icon(name);
+
+/**
+ * Show an `image` or `app_icon` value. An unusable one shows `fallback`, or hides the image when
+ * there is none. Must run inside a reactive scope.
+ */
+export function watchNotificationIcon(
+    image: Gtk.Image,
+    source: Accessor<string>,
+    size: number,
+    fallback = ''
+): void {
+    const target = computed(() => resolveNotificationImage(source(), hasIcon));
+    watchScaledImage(
+        computed(() => {
+            const current = target();
+            return current && 'path' in current ? current.path : '';
+        }),
+        size,
+        (texture) => {
+            if (texture) {
+                image.set_from_paintable(texture);
+                image.visible = true;
+                return;
+            }
+            // `apply(null)` runs inside the loader's effect, so this also follows name changes.
+            const current = target();
+            const name = current && 'iconName' in current ? current.iconName : fallback;
+            image.iconName = name;
+            image.visible = !!name;
+        },
+        'notification'
+    );
 }
 
 function CardHeader({
@@ -117,7 +149,14 @@ function CardHeader({
         <Gtk.Box spacing={8}>
             <Gtk.Image
                 pixelSize={16}
-                iconName={snapshot.as((n) => n.appIcon || IconNames.dialogInformation)}
+                ref={(self) =>
+                    watchNotificationIcon(
+                        self,
+                        computed(() => snapshot().appIcon),
+                        32,
+                        IconNames.dialogInformation
+                    )
+                }
             />
             <Gtk.Label
                 cssClasses={['caption', 'dimmed']}
@@ -171,8 +210,9 @@ function CardMessage({
     variant: NotificationVariant;
 }) {
     const bounds = notificationTextBounds(variant);
-    const image = computed(() => snapshot().image);
-    const body = computed(() => snapshot().body);
+    const image = computed(() => distinctImage(snapshot().image, snapshot().appIcon, hasIcon));
+    const content = computed(() => parseNotificationBody(snapshot().body));
+    const [imageShown, setImageShown] = createState(false);
     const imageSize = variant === 'popup' ? 48 : 64;
     return (
         <Gtk.Box orientation={Gtk.Orientation.VERTICAL} spacing={8} hexpand>
@@ -205,26 +245,23 @@ function CardMessage({
                     xalign={0}
                 />
             </Gtk.Box>
-            <Gtk.Box visible={snapshot.as((n) => !!n.body || !!n.image)} spacing={8}>
+            <Gtk.Box visible={computed(() => imageShown() || !!content().text.trim())} spacing={8}>
                 <Gtk.Image
-                    visible={snapshot.as((n) => !!n.image)}
-                    ref={(self) =>
-                        watchScaledImage(
-                            image,
-                            imageSize * 2,
-                            (texture) => {
-                                if (texture) self.set_from_paintable(texture);
-                                else self.clear();
-                            },
-                            'notification'
-                        )
-                    }
+                    visible={false}
+                    ref={(self) => {
+                        self.connect('notify::visible', () => setImageShown(self.visible));
+                        watchNotificationIcon(self, image, imageSize * 2);
+                    }}
                     pixelSize={imageSize}
                     valign={Gtk.Align.START}
                 />
                 <Gtk.Label
-                    visible={snapshot.as((n) => !!n.body)}
+                    visible={content.as((c) => !!c.text.trim())}
                     cssClasses={['body']}
+                    useMarkup
+                    label={content.as((c) => c.markup)}
+                    // A link on the lock screen must not open anything behind it.
+                    onActivateLink={() => variant === 'lockscreen'}
                     wrap
                     wrapMode={Pango.WrapMode.WORD_CHAR}
                     lines={bounds.bodyLines}
@@ -235,14 +272,6 @@ function CardMessage({
                     maxWidthChars={40}
                     hexpand
                     xalign={0}
-                    ref={(self) =>
-                        effect(() => {
-                            const text = body();
-                            if (/<[a-zA-Z/]/.test(text) && isValidMarkup(text))
-                                self.set_markup(text);
-                            else self.set_text(text);
-                        })
-                    }
                 />
             </Gtk.Box>
         </Gtk.Box>

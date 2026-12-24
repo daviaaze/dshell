@@ -11,8 +11,9 @@ import DndService from '@shade/services/notifications/dnd';
 import type {HistoryEntry} from '@shade/services/notifications/history';
 import NotificationHistory from '@shade/services/notifications/history';
 import {useNotifd} from '@shade/services/notifications/useNotifd';
-import {type Accessor, bind, computed, createState, effect, For, type Setter} from 'gnim';
-import Notification from '../common/notification';
+import {type Accessor, bind, computed, createState, effect, For, prop, type Setter} from 'gnim';
+import Notification, {watchNotificationIcon} from '../common/notification';
+import {parseNotificationBody} from '../common/notificationContent';
 import {escapeNotificationMarkup} from '../common/notificationModel';
 
 const HISTORY_PAGE_SIZE = 20;
@@ -163,6 +164,7 @@ const NotificationListContent = ({
 
     const HistoryItem = ({entry}: {entry: HistoryEntry}) => {
         const [expanded, setExpanded] = createState(false);
+        const body = parseNotificationBody(entry.body || '');
         return (
             <Gtk.ListBoxRow activatable={false}>
                 <Gtk.Box
@@ -176,7 +178,14 @@ const NotificationListContent = ({
                     <Gtk.Box spacing={8}>
                         <Gtk.Image
                             pixelSize={16}
-                            iconName={entry.appIcon || IconNames.dialogInformation}
+                            ref={(self) =>
+                                watchNotificationIcon(
+                                    self,
+                                    prop(entry.appIcon),
+                                    32,
+                                    IconNames.dialogInformation
+                                )
+                            }
                         />
                         <Gtk.Label
                             cssClasses={['caption', 'dimmed']}
@@ -193,7 +202,7 @@ const NotificationListContent = ({
                             label={historyTime(entry.time)}
                         />
                         <Gtk.Button
-                            visible={!!entry.body}
+                            visible={!!body.text.trim()}
                             cssClasses={['flat', 'circular']}
                             iconName={expanded.as((value) =>
                                 value ? IconNames.goUp : IconNames.goDown
@@ -236,10 +245,10 @@ const NotificationListContent = ({
                         xalign={0}
                     />
                     <Gtk.Label
-                        visible={!!entry.body}
+                        visible={!!body.text.trim()}
                         cssClasses={['body']}
                         useMarkup
-                        label={escapeNotificationMarkup(entry.body || '')}
+                        label={body.markup}
                         wrap
                         wrapMode={Pango.WrapMode.WORD_CHAR}
                         lines={expanded.as((value) => (value ? -1 : 3))}
@@ -323,9 +332,14 @@ const NotificationListContent = ({
                 <Gtk.Box spacing={8}>
                     <Gtk.Image
                         pixelSize={16}
-                        iconName={notifications.as(
-                            (items) => items[0]?.appIcon || IconNames.dialogInformation
-                        )}
+                        ref={(self) =>
+                            watchNotificationIcon(
+                                self,
+                                notifications.as((items) => items[0]?.appIcon ?? ''),
+                                32,
+                                IconNames.dialogInformation
+                            )
+                        }
                     />
                     <Gtk.Label
                         label={appName || 'Notificação'}
