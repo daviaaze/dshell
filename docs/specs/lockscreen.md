@@ -12,6 +12,8 @@
 
 Each native session-lock `monitor` event creates an unrealized `Gtk.Window`. The native library assigns and maps that window after the protocol lock request. These are not ordinary Astal layer-shell overlays. Authentication starts only after the compositor confirms `locked`.
 
+[`sleepLock.ts`](../../packages/services/src/session/sleepLock.ts) locks before every suspension, whatever the idle settings say. It holds a logind delay inhibitor until the compositor confirms `locked`; logind waits at most `InhibitDelayMaxSec` (5 s by default) before it sleeps anyway.
+
 ## Authentication
 
 | State | Expected behavior |
@@ -77,6 +79,6 @@ Regression modules:
 
 - `packages/services/src/__tests__/authSession.test.ts`: activation, timeout/retry, interruption without ending the session, stale results, disposal, and password fallback without fingerprint.
 - `packages/services/src/__tests__/fingerprint.test.ts`: queued teardown/rearm, pending claims, early terminal status, retired handlers, cleanup failure, and disposal/replacement.
-- `packages/services/src/__tests__/sessionLockService.test.ts`: no false lock confirmation, no pending-acquisition unlock, and rejected acquisition retry.
+- `packages/services/src/__tests__/sessionLockService.test.ts`: no false lock confirmation, no pending-acquisition unlock, rejected acquisition retry, and suspension held until the lock is confirmed.
 
 The disposable VM's private fprintd fixture exercised device discovery, claim, an active swipe warning, no-match, acknowledged stop/release, re-claim, and a mock match. The compositor reported a real lock before verification and a real unlock after the match, and the normal shell was restored afterward. This proves protocol/client behavior only; it is not evidence of a physical reader, enrollment, or biometric authentication. Shortened idle checks do not establish overnight reliability.

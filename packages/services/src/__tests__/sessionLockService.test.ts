@@ -1,5 +1,6 @@
 import type SessionLock from 'gi://Gtk4SessionLock';
 import SessionLockService from '../session/sessionLockService';
+import {lockForSleep} from '../session/sleepLock';
 import {describe, expect, it, run} from './test-runner';
 
 class NativeLock {
@@ -41,6 +42,26 @@ class NativeLock {
         this.emit('unlocked');
     }
 }
+
+describe('Lock before sleep', () => {
+    it.async('holds the suspension until the compositor confirms the lock', async () => {
+        const native = new NativeLock();
+        const service = new SessionLockService(() => native as unknown as SessionLock.Instance);
+        const order: string[] = [];
+        service.connect('locked', () => order.push('confirmed'));
+        const locking = lockForSleep({lock: () => service.lock()}, service).then(() =>
+            order.push('released')
+        );
+        // Enough turns for a release that did not wait to get ahead of the confirmation.
+        for (let turn = 0; turn < 5; turn++) await null;
+        native.emit('locked');
+        await locking;
+        expect(order.join()).toBe('confirmed,released');
+        // Already locked: nothing to wait for.
+        await lockForSleep({lock: () => service.lock()}, service);
+        expect(native.requests).toBe(1);
+    });
+});
 
 describe('Compositor lock acquisition', () => {
     it('does not claim a lock before confirmation or send unlock while acquisition is pending', () => {

@@ -27,6 +27,7 @@ import {SHELL_SURFACE_CLASS} from './common/surface';
 // ── Services ────────────────────────────────────────────────────────────────
 import '@shade/services/audio/audioController';
 import '@shade/services/session/mediaController';
+import '@shade/services/session/sleepLock';
 import '@shade/services/location/weather';
 import '@shade/services/display/layouts';
 import '@shade/services/power/inhibit';

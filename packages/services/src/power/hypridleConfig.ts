@@ -62,7 +62,6 @@ export function buildHypridleConfigLines(cfg: HypridleConfig): string[] {
     const lines = [
         'general {',
         '  lock_cmd = shade-shell lockscreen',
-        '  before_sleep_cmd = shade-shell lockscreen',
         '  after_sleep_cmd = shade-shell compositor dpms on',
         '  ignore_dbus_inhibit = false',
         '}',
