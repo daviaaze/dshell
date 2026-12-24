@@ -27,7 +27,6 @@ function fakeCompositor() {
     CompositorPort.prototype.displaySnapshot = async () => ({
         all: [...names].map((name) => ({name})),
         active: [],
-        workspaces: [],
     });
     CompositorPort.prototype.applyMonitor = async (monitor) => {
         configured.push(monitor.name);

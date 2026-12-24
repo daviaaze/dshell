@@ -661,11 +661,7 @@ describe('monitor snapshots', () => {
                     availableModes: ['1920x1200@60.00Hz'],
                 },
             ],
-            [],
-            [
-                {id: 7, monitor: 'eDP-1'},
-                {id: -1, monitor: 'eDP-1'},
-            ]
+            []
         );
         expect(parsed.attached.length).toBe(1);
         expect(parsed.attached[0].enabled).toBe(false);
@@ -675,8 +671,6 @@ describe('monitor snapshots', () => {
         expect(parsed.attached[0].cm).toBe('hdr');
         expect(parsed.attached[0].sdrbrightness).toBe(1.2);
         expect(parsed.attached[0].sdrsaturation).toBe(0.85);
-        expect(parsed.workspaces?.[7]).toBe('eDP-1');
-        expect(Object.hasOwn(parsed.workspaces ?? {}, -1)).toBe(false);
         expect(parsed.attached[0].modes[0]?.refreshRate).toBe(60);
     });
 

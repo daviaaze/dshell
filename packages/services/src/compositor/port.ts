@@ -59,7 +59,6 @@ function assertCommandSucceeded(reply: string | void): void {
 export interface HyprlandDisplaySnapshot {
     all: unknown[];
     active: unknown[];
-    workspaces: unknown[];
 }
 
 export interface HyprlandKeyboard {
@@ -101,11 +100,9 @@ export class CompositorPort {
         return Promise.all([
             this.#request(['monitors', 'all', '-j']),
             this.#request(['monitors', '-j']),
-            this.#request(['workspaces', '-j']),
-        ]).then(([all, active, workspaces]) => ({
+        ]).then(([all, active]) => ({
             all: JSON.parse(all) as unknown[],
             active: JSON.parse(active) as unknown[],
-            workspaces: JSON.parse(workspaces) as unknown[],
         }));
     }
 

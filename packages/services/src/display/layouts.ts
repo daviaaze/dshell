@@ -53,7 +53,6 @@ interface PreviewState {
 export interface DisplaySnapshot {
     attached: OutputInfo[];
     active: OutputInfo[];
-    workspaces?: Record<number, string>;
 }
 
 export interface DisplayAdapter {
@@ -95,7 +94,6 @@ type RawMonitor = {
 };
 
 type RawMode = {width?: unknown; height?: unknown; refreshRate?: unknown};
-type RawWorkspace = {id?: unknown; monitor?: unknown};
 
 const EMPTY_STORE: LayoutStore = {version: 1, current: null, layouts: {}};
 const PREVIEW_TIMEOUT_MS = 15_000;
@@ -165,18 +163,6 @@ function parseMonitorArray(value: unknown): RawMonitor[] {
     });
 }
 
-function parseWorkspaceArray(value: unknown): Record<number, string> {
-    if (!Array.isArray(value)) throw new Error('Invalid Hyprland workspace snapshot');
-    const workspaces: Record<number, string> = {};
-    for (const entry of value) {
-        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue;
-        const workspace = entry as RawWorkspace;
-        const id = Number(workspace.id);
-        if (Number.isInteger(id) && id > 0 && typeof workspace.monitor === 'string')
-            workspaces[id] = workspace.monitor;
-    }
-    return workspaces;
-}
 function mirrorSource(raw: RawMonitor, namesById: Map<string, string>): string | null {
     const rawMirror = raw.mirrorOf;
     if (rawMirror === undefined || rawMirror === null || rawMirror === '' || rawMirror === 'none')
@@ -257,11 +243,7 @@ function monitorFromRaw(raw: RawMonitor, enabled: boolean, mirror: string | null
     };
 }
 
-export function parseHyprlandSnapshot(
-    allValue: unknown,
-    activeValue: unknown,
-    workspaceValue?: unknown
-): DisplaySnapshot {
+export function parseHyprlandSnapshot(allValue: unknown, activeValue: unknown): DisplaySnapshot {
     // Hyprland's synthetic fallback is not a usable display or part of a saved topology.
     const all = parseMonitorArray(allValue).filter((monitor) => monitor.name !== 'FALLBACK');
     const active = parseMonitorArray(activeValue);
@@ -288,7 +270,6 @@ export function parseHyprlandSnapshot(
         active: attached.filter(
             (monitor) => monitor.enabled && monitor.mirror === null && !!activeNames[monitor.name]
         ),
-        workspaces: workspaceValue === undefined ? {} : parseWorkspaceArray(workspaceValue),
     };
 }
 
@@ -297,10 +278,24 @@ const compositorPort = new CompositorPort();
 const hyprlandAdapter: DisplayAdapter = {
     async snapshot() {
         const snapshot = await compositorPort.displaySnapshot();
-        return parseHyprlandSnapshot(snapshot.all, snapshot.active, snapshot.workspaces);
+        return parseHyprlandSnapshot(snapshot.all, snapshot.active);
     },
     async keyword(spec) {
         await compositorPort.applyMonitor(spec);
+        // Hyprland acknowledges first and reconfigures the output a moment later; reading the
+        // displays in between would make a good write look like a failed one.
+        for (let attempt = 0; attempt < 40; attempt++) {
+            const live = (await this.snapshot()).attached.find(({name}) => name === spec.name);
+            if (!live) return;
+            const mirrored = spec.disabled || live.mirror === normalizedMirror(spec.mirror);
+            if (live.enabled !== spec.disabled && mirrored) return;
+            const {promise, resolve} = Promise.withResolvers<void>();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            await promise;
+        }
     },
     async workspace(id, monitor) {
         await compositorPort.applyWorkspaceRule(String(id), monitor);
@@ -1115,11 +1110,13 @@ export class LayoutService extends GObject {
             const now = current ?? (await this.#adapter.snapshot());
             if (!this.#sameTopology(before.attached, now.attached))
                 throw new Error('Attached displays changed while restoring layout');
+            // Hyprland returns workspaces to a display that comes back. Rules for where they were
+            // would outlive the rollback and keep every one of them bound to that display.
             const rollback: Layout = {
                 monitors: before.attached.map((monitor) =>
                     specFromOutput(monitor, !monitor.enabled)
                 ),
-                workspaces: before.workspaces ?? previous?.workspaces ?? {},
+                workspaces: previous?.workspaces ?? {},
             };
             const restored = await this.#writeLayout(rollback, now);
             this.#publishOutputs(restored.attached);

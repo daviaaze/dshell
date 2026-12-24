@@ -63,13 +63,13 @@ Quick Settings individual-output switches and saved-layout selections use the sa
 - `shade-shell display-mode MODE` previews one of `internal-only`, `external-only`, `extend`, or `duplicate`.
 - `shade-shell display-mode-chooser` opens the mode chooser without applying a mode.
 - `shade-shell display-toggle-internal` previews toggling the internal panel.
-- Super+M remains saved-layout cycling; Super+Alt+M and XF86Display open the chooser; Super+Shift+M toggles the internal panel. These are default bindings and follow the existing Hyprland binds enable gate.
+- Super+M and XF86Display open the chooser; Super+Shift+M toggles the internal panel. These are default bindings and follow the existing Hyprland binds enable gate.
 
 ## Service API
 
 `LayoutService` (singleton, `@shade/services/display/layouts`) owns profile persistence and all preview/confirm/revert transactions. Built-in modes and output toggles share this transaction; a pending candidate is reverted after 15 seconds unless confirmed. The chooser request opens Quick Settings and signals the widget to focus a mode; it does not mutate monitor state.
 
-If rollback fails, Shade keeps the original arrangement and the recovery controls so the user can retry. Repeated `display-next` commands cycle from the pending named layout rather than restarting at the first match.
+If rollback fails, Shade keeps the original arrangement and the recovery controls so the user can retry. A rollback binds no workspace to a display beyond the layout it returns to; Hyprland itself brings workspaces back to a display that returns. Repeated `display-next` commands cycle from the pending named layout rather than restarting at the first match.
 
 ## Hotplug recovery
 
