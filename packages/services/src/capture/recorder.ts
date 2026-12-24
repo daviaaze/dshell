@@ -190,9 +190,16 @@ export class Recorder {
         } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             logger.error('screenshot', `failed to spawn ${backendName}: ${message}`);
-            publishCapture({state: 'error', message: `Could not start ${backendName}: ${message}`});
+            publishCapture({
+                state: 'error',
+                message: `Não foi possível iniciar ${backendName}: ${message}`,
+            });
             this.#hooks.notifyState();
-            notify(MSG_RECORDING_FAILED, `Could not start ${backendName}: ${message}`, ICON_ERROR);
+            notify(
+                MSG_RECORDING_FAILED,
+                `Não foi possível iniciar ${backendName}: ${message}`,
+                ICON_ERROR
+            );
             return null;
         }
     }
@@ -261,7 +268,7 @@ export class Recorder {
             return;
         }
 
-        logger.info('screenshot', `${name} exited after ${durationStr} (${durationMs}ms)`);
+        this.#announce(requested, durationStr);
 
         this.#reset();
         this.#hooks.notifyState();
@@ -271,25 +278,14 @@ export class Recorder {
         if (requested && !GLib.file_test(this.#file, GLib.FileTest.EXISTS)) {
             // Stopped before the recorder created its file: a cancelled start, not a failure.
             publishCapture({state: 'idle'});
-        } else if (success) {
-            try {
-                requireCaptureFile(this.#file);
-                publishCapture({state: 'result', kind: 'recording', path: this.#file});
-                notify(
-                    'Recording stopped',
-                    `Duration: ${durationStr}\nSaved to: ${this.#file}`,
-                    'media-playback-stop-symbolic'
-                );
-            } catch (e) {
-                publishCapture({
-                    state: 'error',
-                    message: e instanceof Error ? e.message : String(e),
-                });
-            }
-        } else {
-            const message = `${name} exited immediately (${durationMs}ms). Check geometry/output and that no other recorder is running.`;
-            publishCapture({state: 'error', message});
-            notify(MSG_RECORDING_FAILED, message, ICON_ERROR);
+            return;
+        }
+
+        let fileError = '';
+        try {
+            requireCaptureFile(this.#file);
+        } catch (e) {
+            fileError = e instanceof Error ? e.message : String(e);
         }
         const audioNote = this.#audioMissing
             ? '\nSem áudio: o dispositivo escolhido não foi encontrado.'
