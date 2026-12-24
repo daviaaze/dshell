@@ -267,9 +267,17 @@ def shell_process():
 # flows ---------------------------------------------------------------------
 @flow()
 def shortcuts(f):
-    """Everyday shortcuts: window list, launcher, panels, workspaces, scratchpad, log out and lock."""
-    f.shell.move(1300, 500)  # over a window from now on: the launcher has to take the keyboard anyway
+    """Everyday shortcuts: panels, window list, launcher, workspaces, scratchpad, log out and lock."""
+    f.shell.move(1300, 500)  # over a window from now on: panels and launcher have to cope with that
     f.open("A", "B", "C")
+    # Panels come first: after the window list was used, one that closed itself on losing focus stayed open.
+    for key, panel, name in (("a", QUICK_SETTINGS, "quick settings"), ("n", "shade-notification-center", "notifications"),
+                             ("v", "shade-clipboard", "the clipboard"), ("m", QUICK_SETTINGS, "display modes")):
+        f.tap(key)
+        f.expect(f"Super+{key.upper()} opens {name}, which stays", lambda: f.shows(panel), steady=.5)
+        f.shell.action("close-all")
+        f.expect(f"and {name} can be closed", lambda: f.shows(panel), False)
+
     held = f.hold("Tab", 900, "Tab", 900)
     f.expect("holding Super after Tab shows the window list", lambda: f.shows(SWITCHER))
     f.sleep(1.1)
@@ -292,13 +300,6 @@ def shortcuts(f):
     f.expect("it takes the text although the pointer is over a window", f.texts, lambda texts: "zen" in texts)
     f.shell.key("Escape")
     f.expect("Esc closes the launcher", lambda: f.shows(LAUNCHER), False)
-
-    for key, panel, name in (("a", QUICK_SETTINGS, "quick settings"), ("n", "shade-notification-center", "notifications"),
-                             ("v", "shade-clipboard", "the clipboard"), ("m", QUICK_SETTINGS, "display modes")):
-        f.tap(key)
-        f.expect(f"Super+{key.upper()} opens {name}, which stays", lambda: f.shows(panel), steady=.5)
-        f.shell.action("close-all")
-        f.expect(f"and {name} can be closed", lambda: f.shows(panel), False)
 
     for number in ("2", "1"):
         f.tap(number)
