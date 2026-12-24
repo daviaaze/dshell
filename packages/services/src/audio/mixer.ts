@@ -33,20 +33,6 @@ function streamFromAstal(s: Wireplumber.Stream): AudioStream {
     };
 }
 
-function isOutputStream(mediaClass: Wireplumber.MediaClass): boolean {
-    return (
-        mediaClass === Wireplumber.MediaClass.STREAM_OUTPUT_AUDIO ||
-        mediaClass === Wireplumber.MediaClass.STREAM_OUTPUT_VIDEO
-    );
-}
-
-function isInputStream(mediaClass: Wireplumber.MediaClass): boolean {
-    return (
-        mediaClass === Wireplumber.MediaClass.STREAM_INPUT_AUDIO ||
-        mediaClass === Wireplumber.MediaClass.STREAM_INPUT_VIDEO
-    );
-}
-
 /** How long an unconfirmed optimistic edit keeps overriding PipeWire's reported value. */
 const MODIFY_GRACE_MS = 750;
 /** Trailing delay that merges a slider drag into one wpctl call per stream. */
@@ -78,9 +64,7 @@ export default class AppMixer extends Object {
     #volumeSource = 0;
 
     // Signal handler IDs for cleanup
-    #streamAddedId = 0;
-    #streamRemovedId = 0;
-    #audioReadyId = 0;
+    #audioIds: number[] = [];
     #streamNotifyIds = new Map<number, {obj: Wireplumber.Stream; id: number}>();
 
     @property
@@ -120,32 +104,29 @@ export default class AppMixer extends Object {
         this.#syncStreams(audio);
 
         // Listen for stream add/remove
-        this.#streamAddedId = audio.connect('stream-added', (_a, stream) => {
-            this.#onStreamAdded(stream);
-        });
-        this.#streamRemovedId = audio.connect('stream-removed', (_a, stream) => {
-            this.#onStreamRemoved(stream);
-        });
+        this.#audioIds = [
+            audio.connect('stream-added', (_a, stream) => this.#onStreamAdded(stream)),
+            audio.connect('stream-removed', (_a, stream) => this.#onStreamRemoved(stream)),
+            audio.connect('recorder-added', (_a, stream) => this.#onStreamAdded(stream)),
+            audio.connect('recorder-removed', (_a, stream) => this.#onStreamRemoved(stream)),
+        ];
     }
 
     #syncStreams(audio: Wireplumber.Audio): void {
-        const allStreams = audio.streams ?? [];
-        const outStreams: AudioStream[] = [];
-        const capStreams: AudioStream[] = [];
+        // AstalWp keeps recordings in `recorders`; `streams` holds playback only.
+        const playback = audio.streams ?? [];
+        const recordings = audio.recorders ?? [];
 
-        for (const s of allStreams) {
-            if (isOutputStream(s.mediaClass)) {
-                outStreams.push(this.#withPendingEdit(streamFromAstal(s)));
-            } else if (isInputStream(s.mediaClass)) {
-                capStreams.push(streamFromAstal(s));
-            }
-        }
-
-        this.#replaceStreams(outStreams);
-        this.#replaceCaptureStreams(capStreams);
+        this.#replaceStreams(playback.map((s) => this.#withPendingEdit(streamFromAstal(s))));
+        this.#replaceCaptureStreams(
+            recordings
+                // Captures of the speaker output (visualizers, screen recording) are not the microphone.
+                .filter((s) => s.get_pw_property('stream.capture.sink') !== 'true')
+                .map((s) => streamFromAstal(s))
+        );
 
         // Subscribe to property changes on all streams
-        for (const s of allStreams) {
+        for (const s of [...playback, ...recordings]) {
             this.#subscribeStream(s);
         }
     }
@@ -285,8 +266,7 @@ export default class AppMixer extends Object {
         try {
             const audio = Wireplumber.get_default()?.audio;
             if (audio) {
-                if (this.#streamAddedId) audio.disconnect(this.#streamAddedId);
-                if (this.#streamRemovedId) audio.disconnect(this.#streamRemovedId);
+                for (const id of this.#audioIds) audio.disconnect(id);
             }
         } catch {
             /* ignore */
