@@ -57,13 +57,11 @@
         battery
         bluetooth
         brightness
-        cava
         greet
         astalHyprland
         mpris
         astalNetwork
         notifd
-        powerprofiles
         quarrel
         tray
         wireplumber
