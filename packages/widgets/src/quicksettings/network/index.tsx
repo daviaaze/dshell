@@ -132,7 +132,7 @@ export default (onOpen: (self: Gtk.Button) => void): {widget: GnimNode; detail: 
                     )}
                     onClick={() => setRadioEnabled(!radioActive.peek())}
                     actionSensitive={computed(() => wifi() !== null && !radioPending())}
-                    // This accessible name is an exact VM workflow selector.
+                    // UI scripts select this row by this exact accessible name.
                     detail={{label: 'Detalhes do Wi-Fi', onOpen}}
                 />
                 <Gtk.Label

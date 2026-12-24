@@ -6,15 +6,6 @@
   ...
 }:
 let
-  vncdo =
-    (pkgs.python3Packages.override {
-      overrides = self: super: {
-        vncdo = super.vncdo.overridePythonAttrs (old: {
-          propagatedBuildInputs = (old.propagatedBuildInputs or [ ]) ++ [ self.service-identity ];
-        });
-      };
-    }).vncdo;
-
   # glib-networking's GIO module dir is not propagated into the dev shell
   # environment, which leaves libsoup without a TLS backend and breaks
   # HTTPS requests (e.g. GWeather's met.no provider) in dev mode.
@@ -29,7 +20,6 @@ let
     ++ (with pkgs; [
       pnpm_10
       graphviz # dot, for scripts/deps-graph.sh rendering
-      ffmpeg-headless # inspect timestamped VM screen recordings
       (python3.withPackages (p: [
         p.cryptography
         p.pycryptodome
@@ -54,11 +44,8 @@ in
         wtype # isolated Wayland virtual-keyboard input
         wlrctl # isolated Wayland virtual-pointer input
         at-spi2-core # private accessibility bus and registry for UI tests
-        python3Packages.mcp
-        openssh # ssh client for VM D-Bus testing
-        sshpass # password auth for local VM SSH
-      ])
-      ++ [ vncdo ];
+        ffmpeg-headless # decodes what the recording flow recorded
+      ]);
   };
 
   # Without wrapperPackages: its Hyprland carries our patches, so no binary

@@ -88,7 +88,7 @@ describe('notification toast order', () => {
         expect(old.map((n) => n.id)).toEqual([2, 1]);
     });
 
-    it('pins a critical above the three later normal arrivals from the 800px VM case', () => {
+    it('pins a critical above the three later normal arrivals from the 800px case', () => {
         let stack = [toast(1, 2)];
         for (const id of [2, 3, 4]) stack = upsertToast(stack, toast(id));
         expect(stack.map((n) => n.id)).toEqual([1, 4, 3]);

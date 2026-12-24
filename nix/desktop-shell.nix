@@ -85,7 +85,6 @@ let
         lib.hasSuffix "~" base
         || lib.hasSuffix ".o" base
         || lib.hasSuffix ".so" base
-        || lib.hasSuffix ".qcow2" base
         || base == ".git"
         || base == "CVS"
         || base == ".svn"

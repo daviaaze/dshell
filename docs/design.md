@@ -35,9 +35,7 @@ Manual procedures in specs are proposed unless explicitly recorded below. Valida
 Observed redesign checks:
 
 - `nix build .#` and the existing `scripts/test.sh` suites passed with the compatible built GJS/GI runtime.
-- The disposable `vm-workflow-test.py --scenario capture` run passed real greeter rejection/Back/retry/login, selection cancellation, PNG creation, byte-identical PNG clipboard transfer and a responsive shell after completion.
 - A disposable compositor session confirmed `locked=true`; submitting the actual account credential changed it to `locked=false`. This does not certify physical fingerprint hardware.
 - Native dark appearance and the 650×600 collapsed Settings layout were exercised visually; Escape returned from Bluetooth to its preserved search results and then to the sidebar.
-- A clean VM exercised all 21 Settings destinations and search return, real Wi-Fi password entry with DHCP/connect/disconnect, wrong-password rejection and authenticated unlock, and all nine power-dialog cancellation paths.
 - Native controls moved the bar to all four edges and restored its saved position. Both area selectors recorded with the boundary on/off; PNG window capture and a 480×320 window recording were verified against real output files and decoded pattern pixels.
 - Type checking still reports seven diagnostics in the unchanged display-layout and battery-history files; it is not a clean type-check gate.

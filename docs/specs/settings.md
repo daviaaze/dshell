@@ -40,4 +40,4 @@ The hidden Wi-Fi dialog keeps its Cancel/Connect footer outside the vertically s
 
 ## Manual verification
 
-On a suitable unlocked GTK/Hyprland session: open Settings from the shell and from a routed entry point; navigate all 13 tasks and verify the intended 21 modules; search by page and control label, open a result, use Back, clear search, and test `Ctrl+F`. Repeat at narrow width, close/reopen and inspect lifecycle. For persistence claims, change one concrete setting and inspect its owning service/backend state; for display changes verify preview, confirm and rollback. These are proposed checks, not new VM results.
+On a suitable unlocked GTK/Hyprland session: open Settings from the shell and from a routed entry point; navigate all 13 tasks and verify the intended 21 modules; search by page and control label, open a result, use Back, clear search, and test `Ctrl+F`. Repeat at narrow width, close/reopen and inspect lifecycle. For persistence claims, change one concrete setting and inspect its owning service/backend state; for display changes verify preview, confirm and rollback. These are proposed checks, not recorded results.

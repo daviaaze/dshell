@@ -73,12 +73,10 @@ session completion, rejected late success, and focus restoration after rejection
 all passed. This UI scenario does not certify PAM, compositor lock ownership, or
 physical fingerprint hardware.
 
-Earlier isolated VM protocol validation exercised real PAM rejection followed by a correct password, a deliberately blocked 30-second PAM operation followed by the 10-second client timeout and a successful fresh password attempt, and a later lock held through the retired operation's completion window. It also exercised compositor lock retention across shell stop/start and `SIGKILL`, password recovery after each restart, a 65-second display-off interval, compositor-native headless monitor add/remove, and recovery with unavailable Hyprland IPC. Checks use `hyprctl -j locked`, not only screenshots or a shell boolean.
+Check compositor lock state with `hyprctl -j locked`, not only screenshots or a shell boolean.
 
 Regression modules:
 
 - `packages/services/src/__tests__/authSession.test.ts`: activation, timeout/retry, interruption without ending the session, stale results, disposal, and password fallback without fingerprint.
 - `packages/services/src/__tests__/fingerprint.test.ts`: queued teardown/rearm, pending claims, early terminal status, retired handlers, cleanup failure, and disposal/replacement.
 - `packages/services/src/__tests__/sessionLockService.test.ts`: no false lock confirmation, no pending-acquisition unlock, rejected acquisition retry, and suspension held until the lock is confirmed.
-
-The disposable VM's private fprintd fixture exercised device discovery, claim, an active swipe warning, no-match, acknowledged stop/release, re-claim, and a mock match. The compositor reported a real lock before verification and a real unlock after the match, and the normal shell was restored afterward. This proves protocol/client behavior only; it is not evidence of a physical reader, enrollment, or biometric authentication. Shortened idle checks do not establish overnight reliability.

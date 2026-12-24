@@ -1,6 +1,6 @@
 # Shade workflows
 
-This guide separates **source-defined** paths from **observed in the isolated VM**. Unless a step is explicitly marked as observed, it is traced from the current Shade source and is not a claim that the live GUI, service, device, portal, or action was exercised. The shortcuts below are the defaults in [`binds.nix`](../nix/hyprland/binds.nix); a local Hyprland configuration can override them.
+This guide traces each path from the current Shade source; it is not a claim that the live GUI, service, device, portal, or action was exercised. The shortcuts below are the defaults in [`binds.nix`](../nix/hyprland/binds.nix); a local Hyprland configuration can override them.
 
 ## Coverage
 
@@ -132,8 +132,6 @@ The table above describes feature capabilities using English translations. The a
 
 **Capture privacy.** Shade's patched compositor renders monitor/area capture from a separate normal scene, not from the displayed output with black masks. Bitwarden (case-insensitive `bitwarden` / `com.bitwarden.desktop`, including recognized transient ancestry), every special workspace, `shade-recording-boundary`, and the entire `shade-launcher` layer (including clipboard history) are omitted while staying visible locally. Direct private-window/special-workspace sources are rejected rather than replaced with another source.
 
-The QEMU pixel check at scale 1 compared the local VNC output against full-monitor and region captures: both scratchpad and a synthetic `com.bitwarden.desktop` window stayed visible locally, while all eight sampled underlying tiles were restored exactly in both private cases. Actual Bitwarden identifiers, private-layer pixels, and continuous PipeWire sharing were not verified in this check.
-
 Pending permission requests keep no frozen desktop pixels: after approval the compositor renders a fresh filtered scene, so screenshots reflect the post-consent desktop. Lock/DPMS obscuring never reveals the normal scene. Capture-only fail-closed omissions include legacy fadeout caches, IME/drag images, unknown transient/cursor ownership, group-title/custom decorations, render-stage plugins and window transformers; public theme cursors and client cursors with retained public ownership remain eligible. Local effects, overlays and the compositor's output-only share border are unchanged. This is not a sandbox for arbitrary compositor plugins, nor protection for secrets displayed inside otherwise public applications.
 
 The Quick Settings capture tile has independent actions: fullscreen and area screenshot commands, fullscreen recording toggle, and area/**Monitor**/**Janela** recording selectors. These are direct service flows, not the overlay's select-review-confirm UI. The tile also exposes **Gravar áudio** and format controls and a virtual-monitor control.
@@ -170,7 +168,7 @@ Window thumbnails capture the selected card’s exact Wayland window, not its re
 
 **Steps and result.** Enter the account password and press Enter. Fingerprint starts when available, independently of password authentication. Only successful authentication releases the compositor's session lock.
 
-**Cancel and unavailable states.** Wrong passwords and bounded authentication timeouts leave the session locked and allow a fresh attempt. Restarting or killing the shell does not unlock the compositor; a new shell must reclaim the lock and authenticate. Disposable-VM checks cover a held PAM backend, timeout/retry, stale-response rejection, service restart, and process death. Physical fingerprint hardware and overnight suspend/resume are not certified by those checks.
+**Cancel and unavailable states.** Wrong passwords and bounded authentication timeouts leave the session locked and allow a fresh attempt. Restarting or killing the shell does not unlock the compositor; a new shell must reclaim the lock and authenticate. Physical fingerprint hardware and overnight suspend/resume are not certified.
 
 **Implementation trail.** [Lockscreen](../packages/widgets/src/lockscreen/index.tsx), [authentication panel](../packages/widgets/src/lockscreen/authPanel.tsx), [AuthSession](../packages/services/src/session/authSession.ts), and [ShellState](../packages/services/src/state/shellState.ts) implement the lock request and authentication UI.
 
@@ -207,11 +205,3 @@ The root CLI is `shade-shell`. The app registers actions in [ShadeShell](../apps
 | `shade-shell record`, `shade-shell record-area`, `shade-shell record-window`, `shade-shell record-output` | Dispatches the matching registered recording action. |
 | `shade-shell record-window-address ADDRESS` | Dispatches `record-window-address` with its string address argument. |
 | `shade-shell lockscreen`, `shade-shell toggle-dnd`, `shade-shell display-next`, `shade-shell touchpad` | Dispatches the lock action, emits the DND toggle event, activates the display action, or activates `toggle-touchpad`, respectively. |
-
-## Isolated-VM observations
-
-The following observations are **historical pilot evidence**, retained at the scope observed in those runs; they are not an inventory of current coverage or current defects. A temporary QEMU guest and harness used loopback-only SSH/VNC and did not change host displays/radios. The [VM testing guide](vm-radio-testing.md) documents current evidence collection; this paragraph does not update or certify that evidence.
-
-- The completed pilot recorded successful full-composite and area-cropped screenshots and fullscreen recordings on both guest outputs. These are historical observations for those runs, not claims about current capture paths or overall review coverage.
-- **Verified limitation (pilot):** area recording produced a full-output opaque white surface with the red boundary rather than the selected crop. This remains a report of that specific VM run, not the intended source behavior or a current rerun.
-- Window-target capture was not verified in that pilot. Its Bluetooth pairing, live share-picker selection, lock/unlock, notifications/DND, display changes, and power-action observations remain scoped to that run; consult current per-run artifacts before claiming coverage.

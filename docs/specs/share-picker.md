@@ -17,4 +17,4 @@ For a reported immediate re-open, the picker emits `[share-picker-trace]` lifecy
 
 This trace is diagnostic, not a fix for re-opening. It does not log source titles or alter selection, restore-token behavior, or consent. The actual requester retry behavior remains unverified until correlated runtime logs are available.
 
-Manual: invoke through XDPH on a suitable session; inspect previews/tabs, select and confirm that inline identity/preview/status update without starting transmission, then use `Compartilhar` to submit a live source and inspect stdout protocol. Cancel and close while confirming no selection line. Test stale-source rejection and restore-token request state. Proposed checks, not new VM results.
+Manual: invoke through XDPH on a suitable session; inspect previews/tabs, select and confirm that inline identity/preview/status update without starting transmission, then use `Compartilhar` to submit a live source and inspect stdout protocol. Cancel and close while confirming no selection line. Test stale-source rejection and restore-token request state. Proposed checks, not recorded results.

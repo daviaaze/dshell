@@ -16,4 +16,4 @@ The `Astal.Window` uses `margin={4}` for its layer-shell edges and an opaque nat
 
 The optional recording boundary is a separate transparent layer surface: it paints only the per-output dashed edges and accepts neither keyboard nor pointer input. Starting a recording reads the current boundary preference; disabling it leaves no boundary layer.
 
-Manual: initiate a capture and recording through the overlay on a suitable session, inspect busy and actual result/error states, open the file/folder and stop recording. Do not claim output correctness from UI state alone; inspect the real file. Proposed procedures only, not new VM results.
+Manual: initiate a capture and recording through the overlay on a suitable session, inspect busy and actual result/error states, open the file/folder and stop recording. Do not claim output correctness from UI state alone; inspect the real file. Proposed procedures only, not recorded results.

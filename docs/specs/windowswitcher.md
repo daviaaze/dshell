@@ -6,4 +6,4 @@ The hidden full-edge focused-monitor `Astal.Window` uses `OVERLAY` and exclusive
 
 The window itself is transparent (it covers the monitor only to hold the keyboard grab). The visible panel is a centered box with `card`, `background` and `OPAQUE_SURFACE_CSS`, padded 12px; this is one of the documented exceptions in the [style guide's shell surface contract](../STYLEGUIDE.md#shell-surface-contract).
 
-Manual: use the switcher shortcut with multiple disposable windows; test repeated Tab, reverse selection, a quick tap, Super release, Escape, and client disappearance. Verify focus returns to the intended client. Proposed checks, not new VM results.
+Manual: use the switcher shortcut with multiple disposable windows; test repeated Tab, reverse selection, a quick tap, Super release, Escape, and client disappearance. Verify focus returns to the intended client. Proposed checks, not recorded results.

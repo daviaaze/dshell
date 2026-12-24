@@ -19,6 +19,4 @@ Wi-Fi rows retain their widget parents across signal-strength updates and AP reo
 
 ## Manual verification
 
-On a suitable session, open/close via shell action, test Escape and Back focus restoration, traverse each route, and open each Settings link. With a vertical bar, inspect width and launcher interaction. Exercise a Displays preview, navigate Back/close, and observe rollback; inspect its failure state only using a real backend failure. Verify the Notifications button opens the independent center. These are proposed checks, not VM results.
-
-Corrective VM smoke exercised real guest-only PipeWire endpoints: home output volume, default-output selection, output/input mute and input volume, mixer empty/live playback states, and Back from mixer to output and Home. Light and dark GTK surfaces were visually checked against the saved approved Quick Settings design; cards and boxed groups were flat, and the empty mixer shrank to its natural height. No host audio or host-shell restart was used.
+On a suitable session, open/close via shell action, test Escape and Back focus restoration, traverse each route, and open each Settings link. With a vertical bar, inspect width and launcher interaction. Exercise a Displays preview, navigate Back/close, and observe rollback; inspect its failure state only using a real backend failure. Verify the Notifications button opens the independent center. These are proposed checks, not recorded results.
