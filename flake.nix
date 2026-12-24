@@ -34,10 +34,15 @@
       astalNetwork = astal.packages.${system}.network.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-network-ap-key.patch ];
       });
-      # Hyprland drops event-socket clients that fall behind; upstream then spins on EOF.
-      # Reconnect and resync caches, emitting the add/remove signals missed meanwhile.
       astalHyprland = astal.packages.${system}.hyprland.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./nix/patches/astal-hyprland-event-reconnect.patch ];
+        patches = (old.patches or [ ]) ++ [
+          # Hyprland drops event-socket clients that fall behind; upstream then spins on EOF.
+          # Reconnect and resync caches, emitting the add/remove signals missed meanwhile.
+          ./nix/patches/astal-hyprland-event-reconnect.patch
+          # Hyprland 0.57 sends no number for special and named workspaces, and announces an
+          # output only after placing workspaces on it.
+          ./nix/patches/astal-hyprland-unnumbered-workspaces.patch
+        ];
       });
       xdpHyprland = hyprlandPackages.xdg-desktop-portal-hyprland.overrideAttrs (old: {
         patches = (old.patches or [ ]) ++ [

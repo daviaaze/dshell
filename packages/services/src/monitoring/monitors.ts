@@ -19,43 +19,7 @@ import GLib from 'gi://GLib?version=2.0';
 import logger from '@shade/core/logger';
 import {bind} from 'gnim';
 import {Object, property, register} from 'gnim/gobject';
-import {type AstalHyprland, getHyprland} from '../hyprland';
-
-// ── Gdk → Hyprland monitor mapper ────────────────────────────────────────
-
-/**
- * Map a Gdk.Monitor to its corresponding AstalHyprland.Monitor.
- *
- * Uses the Wayland connector name (e.g. "eDP-1", "HDMI-A-1") for matching
- * instead of the EDID model string, which is unreliable when two monitors
- * share the same model (e.g. two Dell U2723QEs).
- *
- * Falls back to description matching and then to geometry matching.
- */
-const Gdk2HyprMonitor = (GMonitor: Gdk.Monitor): AstalHyprland.Monitor | null => {
-    const hyprland = getHyprland();
-    if (!hyprland) return null;
-
-    // Gdk 4.10+ exposes the connector name directly
-    const connector = GMonitor.connector;
-    if (connector) {
-        const found = hyprland.get_monitor_by_name(connector);
-        if (found) return found;
-        logger.warn('monitors', `Hyprland monitor not found for connector: ${connector}`);
-    }
-
-    // Fallback: match by description (includes connector info in some setups)
-    const desc = GMonitor.description;
-    if (desc) {
-        const found = hyprland.get_monitors().find((m) => m.description === desc);
-        if (found) return found;
-    }
-
-    // Last resort: find the monitor with matching geometry. No match means the
-    // monitor is unknown to Hyprland; never bind it to an unrelated one.
-    const geo = GMonitor.geometry;
-    return hyprland.get_monitors().find((m) => m.x === geo.x && m.y === geo.y) ?? null;
-};
+import {getHyprland} from '../hyprland';
 
 // ── AstalWl monitor tracking ──────────────────────────────────────────────
 
@@ -286,4 +250,4 @@ class MonitorService extends Object {
 
 export const monitors = bind(MonitorService.get_default(), 'monitors');
 
-export {Gdk2HyprMonitor, MonitorService};
+export {MonitorService};

@@ -18,6 +18,8 @@
 |---|---|
 | Start: launcher/system usage; center: monitor workspaces/window title; end: Bluetooth/audio, recording, screen sharing, tray applications, clock, weather, and system indicators | [`index.tsx`](../../packages/widgets/src/bar/index.tsx) |
 | Workspace app icons update when Hyprland finishes populating a client's class or title | [`workspaces.tsx`](../../packages/widgets/src/bar/workspaces.tsx) |
+| Each bar shows the workspaces of its own monitor, matched by connector, including after outputs are removed, added back or replaced by a saved layout | [`hyprland.ts`](../../packages/services/src/hyprland.ts), [`index.tsx`](../../packages/widgets/src/bar/index.tsx) |
+| A scratchpad or named workspace, which Hyprland does not number, appears by its initial or name, only while it holds windows if special | [`hyprland.ts`](../../packages/services/src/hyprland.ts), [`workspaces.tsx`](../../packages/widgets/src/bar/workspaces.tsx) |
 | Position determines window anchor and horizontal/vertical orientation | [`index.tsx`](../../packages/widgets/src/bar/index.tsx) |
 | Vertical clock face uses four rows; horizontal placement preserves the horizontal face, and the active timer remains a single label | [`clock.tsx`](../../packages/widgets/src/bar/clock.tsx) |
 | Each monitor's bar unregisters and closes on cleanup | [`index.tsx`](../../packages/widgets/src/bar/index.tsx) |

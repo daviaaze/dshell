@@ -1,17 +1,16 @@
 import type Hyprland from 'gi://AstalHyprland';
 import Gtk from 'gi://Gtk?version=4.0';
 import {toArray} from '@shade/core/gjsUtils';
-import {focusHyprlandClient, getHyprland} from '@shade/services/hyprland';
+import {
+    focusHyprlandClient,
+    getHyprland,
+    specialWorkspaceName,
+    workspaceLabel,
+} from '@shade/services/hyprland';
 import {getAppIcon} from '@shade/services/state/apps';
 import {type Accessor, bind, computed, effect, For} from 'gnim';
 import {setAccessibleName} from '../common/iconButton';
 
-/** Hyprland gives special workspaces negative ids (`special` = -99, named ones -98, -97, …). */
-function specialName(ws: Hyprland.Workspace): string | null {
-    if (ws.id >= 0) return null;
-    const name = (ws.name ?? '').replace(/^special:?/, '');
-    return name || 'special';
-}
 export function bindWorkspaceClientIcon(
     client: Hyprland.Client,
     resolveIcon: (client: Hyprland.Client) => string = getAppIcon
@@ -77,18 +76,18 @@ export default ({
                     // Special workspaces (scratchpads) are labelled by name and only
                     // shown while they hold windows: Hyprland keeps an empty one
                     // around while it is toggled open, which would leave a stray entry.
-                    const special = specialName(ws);
-                    const label = special ? special.charAt(0).toUpperCase() : String(ws.id);
+                    const special = specialWorkspaceName(ws);
+                    const label = workspaceLabel(ws);
                     const tooltip = special
-                        ? `${special.charAt(0).toUpperCase()}${special.slice(1)} (área de trabalho especial)`
-                        : `Área de trabalho ${ws.id}`;
+                        ? `${label}${special.slice(1)} (área de trabalho especial)`
+                        : `Área de trabalho ${label}`;
                     const shownWorkspace = special ? specialWorkspace : activeWorkspace;
                     const isShown = computed(() => shownWorkspace() === ws);
                     const switchWorkspace = () =>
                         hyprland.dispatch(
                             special
                                 ? `hl.dsp.workspace.toggle_special(${JSON.stringify(special)})`
-                                : `hl.dsp.focus({workspace=${JSON.stringify(String(ws.id))}})`,
+                                : `hl.dsp.focus({workspace=${JSON.stringify(ws.id > 0 ? label : `name:${label}`)}})`,
                             ''
                         );
 

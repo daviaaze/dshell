@@ -7,10 +7,11 @@ import {getApp} from '@shade/services/appHandle';
 import Screencast from '@shade/services/capture/screencast';
 import Screenshot from '@shade/services/capture/screenshot';
 import TrayService from '@shade/services/desktop/trayService';
-import {Gdk2HyprMonitor, monitors} from '@shade/services/monitoring/monitors';
+import {hyprMonitorFor} from '@shade/services/hyprland';
+import {monitors} from '@shade/services/monitoring/monitors';
 import {barSettings} from '@shade/services/settings/bar.gschema';
 import WindowManager from '@shade/services/state/windowManager';
-import {type Accessor, bind, computed, For, type JSX, onCleanup} from 'gnim';
+import {type Accessor, bind, computed, For, type JSX, onCleanup, With} from 'gnim';
 import {isTrayItemHidden, TrayItemButton} from '../common/trayItem';
 import Clock from './clock';
 import {Deferred} from './deferred';
@@ -78,7 +79,7 @@ function BarContent({
 }: {
     bar: Bar;
     vertical: Accessor<boolean>;
-    hyprMonitor: AstalHyprland.Monitor | null;
+    hyprMonitor: Accessor<AstalHyprland.Monitor | null>;
 }) {
     const recording = bind(Screenshot.get_default(), 'recording');
     const screencast = bind(Screencast.get_default(), 'active');
@@ -88,7 +89,7 @@ function BarContent({
     );
     const showStart = computed(() => bar.showLauncher() || bar.showSystemResources());
     const showCenter = computed(
-        () => hyprMonitor !== null && (bar.showWorkspaces() || bar.showWindowTitle())
+        () => hyprMonitor() !== null && (bar.showWorkspaces() || bar.showWindowTitle())
     );
     const showEnd = computed(
         () =>
@@ -131,13 +132,17 @@ function BarContent({
             </BarCluster>
 
             <BarCluster slot="center" vertical={vertical} visible={showCenter}>
-                {hyprMonitor ? (
-                    <Workspaces
-                        vertical={vertical}
-                        monitor={hyprMonitor}
-                        visible={bar.showWorkspaces}
-                    />
-                ) : null}
+                <With value={hyprMonitor}>
+                    {(monitor) =>
+                        monitor && (
+                            <Workspaces
+                                vertical={vertical}
+                                monitor={monitor}
+                                visible={bar.showWorkspaces}
+                            />
+                        )
+                    }
+                </With>
                 <WindowTitle vertical={vertical} visible={bar.showWindowTitle} />
             </BarCluster>
 
@@ -219,7 +224,7 @@ function BarWindow({
     vertical: Accessor<boolean>;
 }) {
     const {position} = bar;
-    const hyprMonitor = Gdk2HyprMonitor(monitor);
+    const hyprMonitor = hyprMonitorFor(monitor);
 
     return (
         <Astal.Window

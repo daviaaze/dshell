@@ -7,7 +7,9 @@
  */
 
 import AstalHyprland from 'gi://AstalHyprland?version=0.1';
+import type Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
+import {type Accessor, bind, computed} from 'gnim';
 
 let cached: AstalHyprland.Hyprland | null = null;
 
@@ -27,6 +29,38 @@ export function getHyprland(): AstalHyprland.Hyprland | null {
 
     cached = AstalHyprland.get_default();
     return cached;
+}
+
+/**
+ * The Hyprland side of a GDK monitor, or null while one of them does not know the other.
+ *
+ * GDK lists a new output before it knows the connector and Hyprland announces it separately, so a
+ * window made for that output has to follow this value instead of reading it once.
+ */
+export function hyprMonitorFor(
+    monitor: Gdk.Monitor,
+    hyprland: AstalHyprland.Hyprland | null = getHyprland()
+): Accessor<AstalHyprland.Monitor | null> {
+    const connector = bind(monitor, 'connector');
+    const known = hyprland ? bind(hyprland, 'monitors') : () => [];
+    return computed(() => {
+        const name = connector();
+        const monitors = known();
+        return (name && monitors.find((candidate) => candidate.name === name)) || null;
+    });
+}
+
+/** A special workspace's own name (`notes` for `special:notes`), or null for an ordinary one. */
+export function specialWorkspaceName(workspace: {name: string}): string | null {
+    const match = /^special(?::(.*))?$/.exec(workspace.name ?? '');
+    return match && (match[1] || 'special');
+}
+
+/** Short name for a workspace: a special one's initial, a number, or the name it was given. */
+export function workspaceLabel(workspace: {id: number; name: string}): string {
+    const special = specialWorkspaceName(workspace);
+    if (special) return special.charAt(0).toUpperCase();
+    return workspace.id > 0 ? String(workspace.id) : workspace.name;
 }
 
 export interface HyprlandClientSnapshot {

@@ -1,6 +1,7 @@
 import type AstalHyprland from 'gi://AstalHyprland?version=0.1';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
+import {workspaceLabel} from '@shade/services/hyprland';
 import {getAppIcon} from '@shade/services/state/apps';
 import {type Accessor, computed, onCleanup} from 'gnim';
 
@@ -74,7 +75,7 @@ export default ({
             />
         </Gtk.Box>
         <Gtk.Label
-            label={String(client.workspace?.id ?? '?')}
+            label={client.workspace ? workspaceLabel(client.workspace) : '?'}
             cssClasses={['numeric', 'caption']}
             valign={Gtk.Align.CENTER}
             halign={Gtk.Align.END}
