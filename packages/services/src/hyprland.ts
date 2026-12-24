@@ -97,6 +97,25 @@ export function getHyprlandClientSnapshot(): HyprlandClientSnapshot[] {
         }));
 }
 
+/**
+ * Window addresses from the most to the least recently focused, as the compositor remembers them.
+ * Astal reports the focus of a new window before its address, so a list built from those signals
+ * misses every window that was just opened.
+ */
+export function getHyprlandFocusOrder(
+    hyprland: Pick<AstalHyprland.Hyprland, 'message'> | null = getHyprland()
+): string[] {
+    if (!hyprland) return [];
+    const clients = JSON.parse(hyprland.message('j/clients')) as Array<{
+        address: string;
+        focusHistoryID: number;
+    }>;
+    return clients
+        .filter((client) => client.focusHistoryID >= 0)
+        .sort((a, b) => a.focusHistoryID - b.focusHistoryID)
+        .map((client) => normalizeHyprlandAddress(client.address));
+}
+
 export function normalizeHyprlandAddress(address: string): string {
     return address.replace(/^0x/, '');
 }

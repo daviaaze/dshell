@@ -8,7 +8,7 @@ import Pango from 'gi://Pango?version=1.0';
 import {toArray} from '@shade/core/gjsUtils';
 import logger from '@shade/core/logger';
 import {getApp} from '@shade/services/appHandle';
-import {focusHyprlandClient, getHyprland} from '@shade/services/hyprland';
+import {focusHyprlandClient, getHyprland, getHyprlandFocusOrder} from '@shade/services/hyprland';
 import ShellState from '@shade/services/state/shellState';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {type Accessor, bind, computed, createState, For, onCleanup, type Setter} from 'gnim';
@@ -23,7 +23,6 @@ import SwitcherItem from './item';
 
 let switcherWindow: Astal.Window | null = null;
 let switcher: SwitcherState | null = null;
-let reconcileSwitcherMru: (() => void) | null = null;
 
 export const toggleWindowSwitcher = () => {
     if (switcherWindow) {
@@ -31,8 +30,8 @@ export const toggleWindowSwitcher = () => {
         // The switcher lists window titles; never map it over a locked session.
         if (nextVisible && ShellState.get_default().screenlocked) return;
         logger.debug('wm', `windowSwitcher ${nextVisible ? 'shown' : 'hidden'}`);
-        // Read the latest client before mapping the exclusive layer can take focus.
-        if (nextVisible) reconcileSwitcherMru?.();
+        // Read the order before mapping: the exclusive layer takes the focus.
+        if (nextVisible) switcher?.setFocusOrder(getHyprlandFocusOrder());
         switcherWindow.visible = nextVisible;
     } else {
         logger.debug('wm', 'windowSwitcher toggled (no window yet)');
@@ -58,19 +57,21 @@ export const hideWindowSwitcher = (): boolean => {
 
 const getSortedClients = (
     clients: AstalHyprland.Client[],
-    mru: string[]
+    focusOrder: string[]
 ): AstalHyprland.Client[] => {
     const arr = toArray<AstalHyprland.Client>(clients);
-    const sorted = mru
+    const sorted = focusOrder
         .map((addr) => arr.find((c) => c.address === addr))
         .filter((c): c is AstalHyprland.Client => c !== undefined);
-    const newClients = arr.filter((c) => !mru.includes(c.address));
-    return [...sorted, ...newClients];
+    const neverFocused = arr.filter((c) => !focusOrder.includes(c.address));
+    return [...sorted, ...neverFocused];
 };
 
 /** Mutable switcher state shared by the keyboard handlers. */
 interface SwitcherState {
     clientsList: Accessor<AstalHyprland.Client[]>;
+    /** Addresses from the most to the least recently focused, read each time it opens. */
+    setFocusOrder: Setter<string[]>;
     selectedIndex: Accessor<number>;
     setSelectedIndex: Setter<number>;
     /** Direction of the shortcut that opened it with Super held; null when opened without keys. */
@@ -207,26 +208,10 @@ export default () => {
     });
 
     const [selectedIndex, setSelectedIndex] = createState(0);
-    const [mru, setMru] = createState<string[]>([]);
-
-    const updateMru = (client: AstalHyprland.Client | null) => {
-        if (!client || !client.address || client.address === '0x0') return;
-        setMru((current) => {
-            const next = current.filter((addr) => addr !== client.address);
-            next.unshift(client.address);
-            return next;
-        });
-    };
-
-    const focusedClient = bind(hyprland, 'focused-client');
-
-    const focusedClientUnsubscribe = focusedClient.subscribe(() => {
-        updateMru(focusedClient());
-    });
-    updateMru(focusedClient());
+    const [focusOrder, setFocusOrder] = createState<string[]>([]);
 
     const clientsBinding = bind(hyprland, 'clients');
-    const clientsList = computed(() => getSortedClients(clientsBinding(), mru()));
+    const clientsList = computed(() => getSortedClients(clientsBinding(), focusOrder()));
 
     const clampUnsubscribe = clientsList.subscribe(() => {
         const len = clientsList()?.length ?? 0;
@@ -237,6 +222,7 @@ export default () => {
 
     const state: SwitcherState = {
         clientsList,
+        setFocusOrder,
         selectedIndex,
         setSelectedIndex,
         heldStep: null,
@@ -247,7 +233,6 @@ export default () => {
     return (
         <Astal.Window
             ref={(self) => {
-                reconcileSwitcherMru = () => updateMru(focusedClient());
                 switcherWindow = self;
                 switcher = state;
                 self.connect('notify::is-active', () => {
@@ -280,8 +265,6 @@ export default () => {
                     self.remove_controller(click);
                     switcherWindow = null;
                     switcher = null;
-                    reconcileSwitcherMru = null;
-                    focusedClientUnsubscribe();
                     clampUnsubscribe();
                 });
             }}

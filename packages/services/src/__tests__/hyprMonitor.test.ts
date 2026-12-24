@@ -1,7 +1,7 @@
 import type AstalHyprland from 'gi://AstalHyprland?version=0.1';
 import type Gdk from 'gi://Gdk?version=4.0';
 import {Object as GObjectObject, property, register} from 'gnim/gobject';
-import {hyprMonitorFor, workspaceLabel} from '../hyprland';
+import {getHyprlandFocusOrder, hyprMonitorFor, workspaceLabel} from '../hyprland';
 import {describe, expect, it, run} from './test-runner';
 
 type FakeMonitor = {name: string | null; x: number; y: number};
@@ -92,6 +92,22 @@ describe('workspace label', () => {
         expect(workspaceLabel({id: -48213, name: 'special:scratchpad'})).toBe('S');
         expect(workspaceLabel({id: -48213, name: 'special:special'})).toBe('S');
         expect(workspaceLabel({id: -977, name: 'mail'})).toBe('mail');
+    });
+});
+
+describe('focus order', () => {
+    it('follows the history of the compositor and leaves out windows never focused', () => {
+        const clients = [
+            {address: '0xa', focusHistoryID: 2},
+            {address: '0xd', focusHistoryID: -1},
+            {address: '0xc', focusHistoryID: 0},
+            {address: '0xb', focusHistoryID: 1},
+        ];
+        expect(getHyprlandFocusOrder({message: () => JSON.stringify(clients)})).toEqual([
+            'c',
+            'b',
+            'a',
+        ]);
     });
 });
 
