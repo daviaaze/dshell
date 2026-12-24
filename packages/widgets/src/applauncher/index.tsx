@@ -239,7 +239,8 @@ export default () => {
             overflow={Gtk.Overflow.VISIBLE}
             cssClasses={['background']}
             css={`${OPAQUE_SURFACE_CSS} border-radius: var(--window-radius);`}
-            keymode={Astal.Keymode.ON_DEMAND}
+            // With ON_DEMAND, Hyprland gives the keyboard back to a window under the pointer.
+            keymode={Astal.Keymode.EXCLUSIVE}
             monitor={focusedMonitor.as((m) => monitorIndexFromHyprland(m))}
             anchor={barCfg.position.as((p) => TOP | (p === RIGHT ? RIGHT : LEFT) | BOTTOM)}
         >
