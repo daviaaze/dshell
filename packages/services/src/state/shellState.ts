@@ -1,8 +1,10 @@
 import Gio from 'gi://Gio?version=2.0';
-import {defineService} from '@shade/core/define';
+import {SHELL_EVENT_PREFIX} from '@shade/compositor-model';
+import {defineService, type WidgetActions} from '@shade/core/define';
 import logger from '@shade/core/logger';
 import ServiceRegistry from '@shade/core/serviceRegistry';
 import {Object as GObject, property, register} from 'gnim/gobject';
+import {getApp} from '../appHandle';
 import {bus} from '../bus';
 import {getHyprland} from '../hyprland';
 import SessionLockService from '../session/sessionLockService';
@@ -175,12 +177,18 @@ export default class ShellState extends GObject {
 
     toggleWindowSwitcher() {
         if (this.#screenlocked) return;
-        this.#onToggleWindowSwitcher?.();
+        this.#widgetActions.onToggleWindowSwitcher?.();
     }
 
-    /** Hide the window switcher (idempotent). */
-    hideWindowSwitcher() {
-        this.#onHideWindowSwitcher?.();
+    /** Open the window switcher, or move its selection when it is already open. */
+    cycleWindowSwitcher(step: 1 | -1) {
+        if (this.#screenlocked) return;
+        this.#widgetActions.onCycleWindowSwitcher?.(step);
+    }
+
+    /** Hide the window switcher (idempotent); true when it was open. */
+    hideWindowSwitcher(): boolean {
+        return this.#widgetActions.onHideWindowSwitcher?.() ?? false;
     }
 
     /** Close every transient panel idempotently, including the screenshot overlay. */
@@ -228,29 +236,25 @@ export default class ShellState extends GObject {
         this.#busSubscriptions.push(bus.on('shell:unlock', () => this.unlock()));
         this.#busSubscriptions.push(bus.on('shell:qs:close', () => this.closeQuickSettings()));
         this.#busSubscriptions.push(bus.on('shell:launcher:close', () => this.closeLauncher()));
+        getHyprland()?.connect('event', (_hyprland, name, data) => {
+            if (name === 'custom' && data.startsWith(SHELL_EVENT_PREFIX))
+                getApp().activate_action(data.slice(SHELL_EVENT_PREFIX.length), null);
+        });
     }
 
-    #onToggleSettings: (() => void) | null = null;
-    #onToggleWindowSwitcher: (() => void) | null = null;
-    #onHideWindowSwitcher: (() => void) | null = null;
+    #widgetActions: Partial<WidgetActions> = {};
 
     /**
      * Register widget-level action callbacks.
      * This inverts the dependency: instead of ShellState importing
      * widget code, widgets register their callbacks here.
      */
-    registerWidgetActions(opts: {
-        onToggleSettings?: () => void;
-        onToggleWindowSwitcher?: () => void;
-        onHideWindowSwitcher?: () => void;
-    }) {
-        if (opts.onToggleSettings) this.#onToggleSettings = opts.onToggleSettings;
-        if (opts.onToggleWindowSwitcher) this.#onToggleWindowSwitcher = opts.onToggleWindowSwitcher;
-        if (opts.onHideWindowSwitcher) this.#onHideWindowSwitcher = opts.onHideWindowSwitcher;
+    registerWidgetActions(actions: Partial<WidgetActions>) {
+        Object.assign(this.#widgetActions, actions);
     }
 
     toggleSettings() {
-        this.#onToggleSettings?.();
+        this.#widgetActions.onToggleSettings?.();
     }
 
     /** Register GAction commands for shell UI state. */
@@ -265,7 +269,14 @@ export default class ShellState extends GObject {
             'toggle-settings': () => this.toggleSettings(),
             'toggle-clipboard': () => this.toggleClipboard(),
             'open-clipboard': () => this.openClipboard(),
+            'next-window': () => this.cycleWindowSwitcher(1),
+            'previous-window': () => this.cycleWindowSwitcher(-1),
             lockscreen: () => this.lock(),
+            // Super+Esc: Super is still down while the switcher is open, and there Esc cancels.
+            'lock-or-cancel': () => {
+                if (!this.hideWindowSwitcher()) this.lock();
+            },
+            'confirm-logout': () => this.#widgetActions.onConfirmLogout?.(),
             'close-all': () => this.closeAll(),
         };
         for (const [name, fn] of Object.entries(actions)) {

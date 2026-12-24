@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
 import {bus} from '@shade/services/bus';
+import WindowManager from '@shade/services/state/windowManager';
 import {type ConfirmablePowerAction, presentPowerConfirmation} from './powerConfirmation';
 
 const POWER_EVENTS: Record<
@@ -16,6 +17,13 @@ const POWER_CHOICES: {action: ConfirmablePowerAction; label: string; icon: strin
     {action: 'reboot', label: 'Reiniciar', icon: 'system-reboot-symbolic'},
     {action: 'poweroff', label: 'Desligar', icon: 'system-shutdown-symbolic'},
 ];
+
+/** Ask before ending the session from a shortcut. The dialog hangs from a bar, the only surface always there. */
+export function confirmLogout(): void {
+    const {bars} = WindowManager.get_default();
+    const parent = bars.find((bar) => bar.visible) ?? bars[0];
+    if (parent) presentPowerConfirmation(parent, 'logout', () => bus.emit(POWER_EVENTS.logout));
+}
 
 const ConfirmPowerButton = ({
     action,

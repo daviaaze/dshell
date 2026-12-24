@@ -24,11 +24,7 @@ const seed: CompositorSeed = {
             keys: 'SUPER + SPACE',
             title: 'Abrir lançador',
             category: 'Shell',
-            action: {
-                type: 'shell-action',
-                name: 'toggle-applauncher',
-                command: 'gdbus call --session --dest com.caioasmuniz.shade_shell',
-            },
+            action: {type: 'shell-action', name: 'toggle-applauncher'},
         },
         {
             id: 'terminal',
@@ -224,7 +220,9 @@ describe('compositor configuration model', () => {
 
     it('renders safe Lua for model values and app launch metadata', () => {
         const lua = renderHyprlandLua(seed);
-        expect(lua.includes('hl.bind("SUPER + SPACE"')).toBe(true);
+        expect(
+            lua.includes('hl.bind("SUPER + SPACE", hl.dsp.event("shade toggle-applauncher")')
+        ).toBe(true);
         expect(lua.includes('kitty.desktop')).toBe(true);
         expect(lua.includes('hl.config({')).toBe(true);
         expect(lua.includes('undefined')).toBe(false);

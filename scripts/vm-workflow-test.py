@@ -701,23 +701,23 @@ print(str(pid) if str(pid).isdecimal() else '')"""
             return
         label = "opening" if opening else "closing"
         self.vnc(
-            f"{label} Quick Settings with Super+N",
-            "keydown", "super", "key", "n", "keyup", "super",
+            f"{label} Quick Settings with Super+A",
+            "keydown", "super", "key", "a", "keyup", "super",
         )
         try:
             self.wait_until(
-                f"Quick Settings {label} through Super+N",
+                f"Quick Settings {label} through Super+A",
                 lambda: self.quick_settings_open() == opening,
                 timeout=2,
             )
             return
         except RuntimeError as shortcut_error:
-            if self.review_selection and "quick-settings-super-n" not in self._review_shortcut_failures:
-                self._review_shortcut_failures.add("quick-settings-super-n")
+            if self.review_selection and "quick-settings-super-a" not in self._review_shortcut_failures:
+                self._review_shortcut_failures.add("quick-settings-super-a")
                 self.review_record(
-                    "quick-settings-super-n",
+                    "quick-settings-super-a",
                     "failed",
-                    reason=f"Guest Super+N did not change the Quick Settings layer: {shortcut_error}",
+                    reason=f"Guest Super+A did not change the Quick Settings layer: {shortcut_error}",
                     reviewed=False,
                 )
             if self.quick_settings_open() != opening:
@@ -1181,7 +1181,7 @@ print(str(pid) if str(pid).isdecimal() else '')"""
         )
 
     def test_quicksettings(self) -> dict[str, object]:
-        self.vnc("open Quick Settings with Super+N", "keydown", "super", "key", "n", "keyup", "super", "pause", "1")
+        self.vnc("open Quick Settings with Super+A", "keydown", "super", "key", "a", "keyup", "super", "pause", "1")
         self.capture("quicksettings-open")
         self.save_accessibility_tree("quicksettings-open")
         wifi = self.wifi_control()
@@ -1191,13 +1191,13 @@ print(str(pid) if str(pid).isdecimal() else '')"""
             None,
         )
         if quicksettings is None:
-            raise RuntimeError(f"Super+N did not add the Quick Settings layer: {opened}")
+            raise RuntimeError(f"Super+A did not add the Quick Settings layer: {opened}")
         quicksettings_geometry = tuple(quicksettings.get(key) for key in ("x", "y", "w", "h"))
-        self.vnc("close Quick Settings with Super+N", "keydown", "super", "key", "n", "keyup", "super", "pause", "1")
+        self.vnc("close Quick Settings with Super+A", "keydown", "super", "key", "a", "keyup", "super", "pause", "1")
         remaining = self.layers()
         if quicksettings_geometry in {tuple(layer.get(key) for key in ("x", "y", "w", "h")) for layer in remaining}:
             raise RuntimeError("Quick Settings layer remained after its shortcut")
-        return {"ui": "VNC Super+N opened and closed Quick Settings", "accessibility": wifi, "guest": {"quicksettings_geometry": quicksettings_geometry, "remaining_layer_count": len(remaining)}}
+        return {"ui": "VNC Super+A opened and closed Quick Settings", "accessibility": wifi, "guest": {"quicksettings_geometry": quicksettings_geometry, "remaining_layer_count": len(remaining)}}
 
     def start_pattern_window(
         self,
@@ -1791,7 +1791,7 @@ print(json.dumps(result))"""
             self.accessibility("returning to Quick Settings home", "click", "--name", "Voltar", "--role", "button")
             return {"ui": "AT-SPI Click actions on the WiFi toggle changed radio state both ways", "guest": {"radio_initial": initial, "radio_off": off, "radio_on": on, "devices": state, "scan": scan.stdout.strip()}, "accessibility": button}
         finally:
-            self.vnc("close Quick Settings", "keydown", "super", "key", "n", "keyup", "super", "pause", "1")
+            self.vnc("close Quick Settings", "keydown", "super", "key", "a", "keyup", "super", "pause", "1")
     
     def wifi_device(self) -> str:
         code = """import subprocess
@@ -4705,7 +4705,7 @@ print(json.dumps({'sha256': hashlib.sha256(saved).hexdigest(), 'bytes': len(save
 
             observe("open Quick Settings", lambda: self.vnc(
                 "opening Quick Settings for visual audit",
-                "keydown", "super", "key", "n", "keyup", "super", "pause", "0.5",
+                "keydown", "super", "key", "a", "keyup", "super", "pause", "0.5",
             ))
             screenshots["quicksettings"] = str(self.capture("visual-quicksettings"))
             self.save_accessibility_tree("visual-quicksettings")

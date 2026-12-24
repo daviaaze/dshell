@@ -2,12 +2,13 @@ import Adw from 'gi://Adw?version=1';
 import Astal from 'gi://Astal?version=4.0';
 import type AstalHyprland from 'gi://AstalHyprland?version=0.1';
 import Gdk from 'gi://Gdk?version=4.0';
+import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango?version=1.0';
 import {toArray} from '@shade/core/gjsUtils';
 import logger from '@shade/core/logger';
 import {getApp} from '@shade/services/appHandle';
-import {closeHyprlandClient, focusHyprlandClient, getHyprland} from '@shade/services/hyprland';
+import {focusHyprlandClient, getHyprland} from '@shade/services/hyprland';
 import ShellState from '@shade/services/state/shellState';
 import {monitorIndexFromHyprland} from '@shade/services/utils/monitors';
 import {type Accessor, bind, computed, createState, For, onCleanup, type Setter} from 'gnim';
@@ -21,6 +22,7 @@ import {
 import SwitcherItem from './item';
 
 let switcherWindow: Astal.Window | null = null;
+let switcher: SwitcherState | null = null;
 let reconcileSwitcherMru: (() => void) | null = null;
 
 export const toggleWindowSwitcher = () => {
@@ -37,8 +39,21 @@ export const toggleWindowSwitcher = () => {
     }
 };
 
-export const hideWindowSwitcher = () => {
-    if (switcherWindow) switcherWindow.visible = false;
+/** Super+Tab: open on the previous window, then walk the list for as long as Super stays down. */
+export const cycleWindowSwitcher = (step: 1 | -1) => {
+    if (!switcher) return;
+    if (switcherWindow?.visible) {
+        moveSelection(switcher, step);
+        return;
+    }
+    switcher.heldStep = step;
+    toggleWindowSwitcher();
+};
+
+export const hideWindowSwitcher = (): boolean => {
+    if (!switcherWindow?.visible) return false;
+    switcherWindow.visible = false;
+    return true;
 };
 
 const getSortedClients = (
@@ -58,8 +73,15 @@ interface SwitcherState {
     clientsList: Accessor<AstalHyprland.Client[]>;
     selectedIndex: Accessor<number>;
     setSelectedIndex: Setter<number>;
+    /** Direction of the shortcut that opened it with Super held; null when opened without keys. */
+    heldStep: 1 | -1 | null;
     superReleased: boolean;
     boxRef: {current: Gtk.Box | null};
+}
+
+function moveSelection(state: SwitcherState, step: 1 | -1) {
+    const count = state.clientsList()?.length ?? 0;
+    if (count > 0) state.setSelectedIndex((i) => (i + step + count) % count);
 }
 
 function closeSwitcher(state: SwitcherState) {
@@ -76,30 +98,33 @@ function doFocus(state: SwitcherState, client: AstalHyprland.Client) {
     focusHyprlandClient(client);
 }
 
+function pickSelected(state: SwitcherState) {
+    const client = state.clientsList()?.[state.selectedIndex()];
+    if (client) doFocus(state, client);
+    else closeSwitcher(state);
+}
+
 /** Flat key → action lookup, built from grouped key bindings. */
 function buildKeyActions(state: SwitcherState): Record<number, () => boolean> {
-    const clients = state.clientsList() ?? [];
-
     const keyGroups: [number[], () => boolean][] = [
         [
             [Gdk.KEY_Tab, Gdk.KEY_Right, Gdk.KEY_Down],
             () => {
-                if (clients.length > 0) state.setSelectedIndex((i) => (i + 1) % clients.length);
+                moveSelection(state, 1);
                 return true;
             },
         ],
         [
             [Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Left, Gdk.KEY_Up],
             () => {
-                if (clients.length > 0)
-                    state.setSelectedIndex((i) => (i - 1 + clients.length) % clients.length);
+                moveSelection(state, -1);
                 return true;
             },
         ],
         [
             [Gdk.KEY_Return, Gdk.KEY_KP_Enter],
             () => {
-                if (clients[state.selectedIndex()]) doFocus(state, clients[state.selectedIndex()]);
+                pickSelected(state);
                 return true;
             },
         ],
@@ -107,14 +132,6 @@ function buildKeyActions(state: SwitcherState): Record<number, () => boolean> {
             [Gdk.KEY_Escape],
             () => {
                 closeSwitcher(state);
-                return true;
-            },
-        ],
-        [
-            [Gdk.KEY_q, Gdk.KEY_Q],
-            () => {
-                if (clients[state.selectedIndex()])
-                    closeHyprlandClient(clients[state.selectedIndex()]);
                 return true;
             },
         ],
@@ -141,23 +158,26 @@ function handleKeyReleased(state: SwitcherState, keyval: number): boolean {
         keyval === Gdk.KEY_Meta_R;
     if (isSuper && !state.superReleased) {
         state.superReleased = true;
-        const clients = state.clientsList() ?? [];
-        if (clients[state.selectedIndex()]) {
-            doFocus(state, clients[state.selectedIndex()]);
-        } else {
-            closeSwitcher(state);
-        }
+        pickSelected(state);
         return true;
     }
     return false;
 }
 
 function onOpen(state: SwitcherState) {
-    const clients = state.clientsList() ?? [];
-    state.setSelectedIndex(clients.length > 1 ? 1 : 0);
+    const count = state.clientsList()?.length ?? 0;
+    state.setSelectedIndex(count > 1 ? ((state.heldStep ?? 1) + count) % count : 0);
     state.superReleased = false;
     switcherWindow?.present();
     state.boxRef.current?.grab_focus();
+}
+
+/** A quick tap releases Super before this surface owns the keyboard, so that release never comes. */
+function pickIfReleased(state: SwitcherState, window: Gtk.Window) {
+    const keyboard = window.get_display().get_default_seat()?.get_keyboard();
+    if (!keyboard || state.heldStep === null) return;
+    const held = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK;
+    if (!(keyboard.get_modifier_state() & held)) pickSelected(state);
 }
 
 export default () => {
@@ -171,7 +191,7 @@ export default () => {
             : 500;
     });
     const keyHint = new Gtk.Label({
-        label: 'Tab/↑↓ alternar · Enter focar · Q fechar · Esc cancelar',
+        label: 'Tab avança · Shift+Tab volta · Solte o Super para abrir · Esc cancela',
         cssClasses: ['caption', 'dimmed'],
         ellipsize: Pango.EllipsizeMode.END,
     });
@@ -219,6 +239,7 @@ export default () => {
         clientsList,
         selectedIndex,
         setSelectedIndex,
+        heldStep: null,
         superReleased: false,
         boxRef: {current: null},
     };
@@ -228,6 +249,15 @@ export default () => {
             ref={(self) => {
                 reconcileSwitcherMru = () => updateMru(focusedClient());
                 switcherWindow = self;
+                switcher = state;
+                self.connect('notify::is-active', () => {
+                    if (!self.isActive) return;
+                    // The compositor sends the modifier state right after giving the keyboard.
+                    GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                        if (self.visible) pickIfReleased(state, self);
+                        return GLib.SOURCE_REMOVE;
+                    });
+                });
                 const keys = new Gtk.EventControllerKey({
                     propagationPhase: Gtk.PropagationPhase.CAPTURE,
                 });
@@ -249,6 +279,7 @@ export default () => {
                     self.remove_controller(keys);
                     self.remove_controller(click);
                     switcherWindow = null;
+                    switcher = null;
                     reconcileSwitcherMru = null;
                     focusedClientUnsubscribe();
                     clampUnsubscribe();
@@ -261,6 +292,9 @@ export default () => {
             keymode={Astal.Keymode.EXCLUSIVE}
             visible={false}
             onMap={() => onOpen(state)}
+            onUnmap={() => {
+                state.heldStep = null;
+            }}
             anchor={
                 Astal.WindowAnchor.TOP |
                 Astal.WindowAnchor.BOTTOM |

@@ -19,7 +19,7 @@ export type BindAction =
               | 'exact-pseudo';
           args?: LuaValue;
       }
-    | {type: 'shell-action'; name: string; command: string}
+    | {type: 'shell-action'; name: string}
     | {type: 'launch-app'; desktopId: string}
     | {type: 'command'; command: string};
 

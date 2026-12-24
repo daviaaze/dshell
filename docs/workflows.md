@@ -8,9 +8,9 @@ This guide separates **source-defined** paths from **observed in the isolated VM
 |---|---|---|---|
 | Sign in | Separate greetd greeter | Authenticate, choose a session, start it, or return to username entry | [Greeter UI](../apps/greeter/src/greeter-ui/index.tsx), [GreetSession](../apps/greeter/src/greeter-ui/GreetSession.ts) |
 | Orient on the desktop | After the selected session starts | Use bar, workspaces, indicators, wallpaper, and dock | [Bar](../packages/widgets/src/bar/index.tsx), [dock](../packages/widgets/src/dock/index.tsx), [wallpaper](../packages/widgets/src/wallpaper/index.tsx) |
-| Find an app or clipboard item | `Super+Space`, bar launcher, or `Super+Shift+V` | Launch an app or copy a selected clipboard item | [Launcher](../packages/widgets/src/applauncher/index.tsx), [search](../packages/services/src/search/launcher.ts) |
+| Find an app or clipboard item | `Super+Space`, bar launcher, or `Super+V` | Launch an app or copy a selected clipboard item | [Launcher](../packages/widgets/src/applauncher/index.tsx), [search](../packages/services/src/search/launcher.ts) |
 | Switch windows | `Super+Tab` | Focus the selected open window or cancel | [Window switcher](../packages/widgets/src/windowswitcher/index.tsx), [default bindings](../nix/hyprland/binds.nix) |
-| Use Quick Settings | `Super+N` or the bar's system-indicator button | Navigate radio, dedicated **Telas**, audio, Other, Data & Weather, and Notification Center routes | [Quick Settings](../packages/widgets/src/quicksettings/index.tsx), [other controls](../packages/widgets/src/quicksettings/button-grid/index.tsx), [Notification Center](../packages/widgets/src/notification-center/index.tsx) |
+| Use Quick Settings | `Super+A` or the bar's system-indicator button | Navigate radio, dedicated **Telas**, audio, Other, Data & Weather, and Notification Center routes | [Quick Settings](../packages/widgets/src/quicksettings/index.tsx), [other controls](../packages/widgets/src/quicksettings/button-grid/index.tsx), [Notification Center](../packages/widgets/src/notification-center/index.tsx) |
 | Navigate Settings and use all 21 destinations | `Super+,` or Quick Settings → Configurações | Search preferences across 13 section indices | [Settings registry](../packages/widgets/src/settings/index.tsx), [open lifecycle](../packages/widgets/src/settings/settingsOpen.ts), [feature guide](#current-settings-pages) |
 | Capture screenshots or record | `Print`, capture tile, or a routed shell command | Select, review and explicitly confirm overlay capture; other routes have separate flows | [Capture overlay](../packages/widgets/src/screenshot-ui/index.tsx), [capture service](../packages/services/src/capture/screenshot.ts) |
 | Choose a screen-sharing source | A separate app launched by the XDPH/portal flow | Select a screen/window or cancel the picker | [Picker entry](../apps/share-picker/src/main.ts), [picker UI](../apps/share-picker/src/ui.ts) |
@@ -31,7 +31,7 @@ This guide separates **source-defined** paths from **observed in the isolated VM
 
 **Entry and requirements.** After login, the shell mounts its registered widgets. The bar and wallpaper are created for detected monitors. The bar follows its configured edge: top/bottom layouts are horizontal and left/right layouts are vertical. The dock is a separate bottom-anchored surface and is visible when enabled.
 
-**Steps and result.** Use the bar launcher button or `Super+Space` to search apps. Workspace groups show window icons for their monitor; click a shown window icon to focus it. The system-indicator button opens Quick Settings; scrolling on it adjusts output volume. Use the configured workspace bindings `Super+Alt+Left` and `Super+Alt+Right` to move between relative workspaces. In the dock, click a running app to focus it or a pinned non-running app to launch it. Right-click a dock item for **Focus**, **Close**, and **Pin**/**Unpin** actions as applicable. The wallpaper uses configured day/night images and the current color scheme.
+**Steps and result.** Use the bar launcher button or `Super+Space` to search apps. Workspace groups show window icons for their monitor; click a shown window icon to focus it. The system-indicator button opens Quick Settings; scrolling on it adjusts output volume. One rule covers the arrow shortcuts: `Super` focuses a window, `Super+Shift` moves it (past the screen edge it goes to the next monitor), `Super+Alt` goes to a workspace and `Super+Ctrl` resizes. `Super+1` to `Super+9` go to that workspace. Adding `Shift` to any workspace shortcut takes the focused window along. In the dock, click a running app to focus it or a pinned non-running app to launch it. Right-click a dock item for **Focus**, **Close**, and **Pin**/**Unpin** actions as applicable. The wallpaper uses configured day/night images and the current color scheme.
 
 **Unavailable states.** Bar modules can be hidden in **Settings → Bar & Dock**. The dock is hidden when disabled and its entries come from pinned and running apps. The Settings page contains an **Auto Hide** switch, but the current dock widget does not read that setting; no auto-hide effect is claimed here. Widgets that require Hyprland do not mount when it is unavailable.
 
@@ -39,7 +39,7 @@ This guide separates **source-defined** paths from **observed in the isolated VM
 
 ## Find an app or use clipboard history
 
-**Entry and requirements.** Press **Super+Space** or click the bar launcher for app search. Press **Super+Shift+V** for clipboard mode. The shell must be running under Hyprland; clipboard mode also requires available clipboard history for results.
+**Entry and requirements.** Press **Super+Space** or click the bar launcher for app search. Press **Super+V** for clipboard mode. The shell must be running under Hyprland; clipboard mode also requires available clipboard history for results.
 
 **Steps and result.** Type in the search field to fuzzy-search apps. Click a result or press Enter to launch the first matching app. With an empty app query, the launcher can show the available app list, ranked by usage when usage data exists. In clipboard mode, type `>` followed by an optional search term; `>` alone searches all clipboard history. Click a result to copy that item and close the launcher. A routed `shade-shell open-clipboard` request opens clipboard mode directly; `shade-shell clipboard` toggles it.
 
@@ -51,15 +51,15 @@ This guide separates **source-defined** paths from **observed in the isolated VM
 
 **Entry and requirements.** Press **Super+Tab** to open the switcher on the focused monitor. Windows are listed in most-recently-used order; when more than one is open, the next item is initially selected.
 
-**Steps and result.** While holding Super, press Tab or Right to move forward and Shift+Tab or Left to move backward. Release Super to focus the selected window. Enter also focuses the selected window and closes the switcher.
+**Steps and result.** Keep Super held and press Tab again to move forward, or Shift+Tab to move backward; release Super to focus the selected window. A quick Super+Tab tap goes straight to the previous window. Clicking a window also focuses it.
 
-**Cancel and empty state.** Escape closes without changing focus. With no open windows, the switcher shows **Nenhuma janela aberta** and releasing Super closes it. **Q** kills the selected window; it is not a navigation key.
+**Cancel and empty state.** Escape closes without changing focus. With no open windows, the switcher shows **Nenhuma janela aberta** and releasing Super closes it. Other Super shortcuts keep their usual meaning while the switcher is open.
 
 **Implementation trail.** [Window switcher](../packages/widgets/src/windowswitcher/index.tsx) implements selection and key handling; [binds.nix](../nix/hyprland/binds.nix) defines `Super+Tab`.
 
 ## Use Quick Settings
 
-**Entry and requirements.** Press **Super+N** or click the bar's system-indicator button. **Controles rápidos** (Home) is a scrollable, focused-monitor panel, not a collection of nested popovers. Its Home groups are **Conexões** and **Tela e som**. Open Wi-Fi, Bluetooth, **Telas**, **Saída de áudio**, or **Microfone** details; audio details lead to **Mixer de aplicativos**. **Voltar** or Escape returns to the originating page/control; Escape on Home closes the panel. Closing resets navigation to Home. Leaving a pending display preview first requests rollback; rollback failure is shown rather than silently navigating away.
+**Entry and requirements.** Press **Super+A** or click the bar's system-indicator button. **Controles rápidos** (Home) is a scrollable, focused-monitor panel, not a collection of nested popovers. Its Home groups are **Conexões** and **Tela e som**. Open Wi-Fi, Bluetooth, **Telas**, **Saída de áudio**, or **Microfone** details; audio details lead to **Mixer de aplicativos**. **Voltar** or Escape returns to the originating page/control; Escape on Home closes the panel. Closing resets navigation to Home. Leaving a pending display preview first requests rollback; rollback failure is shown rather than silently navigating away.
 **Other routes.** **Outros controles** opens **Perfil de energia**, **Aparência**, **Captura de tela**, **Manter ativo**, **Temporizador**, **Luz noturna**, and touchpad controls, plus battery, media and tray items. Calendar, **Relógio mundial** and weather live in the bar's clock and weather popovers, and the bar's notification button opens the independent Notification Center. The Home header exposes **Configurações** and **Sessão e energia**.
 
 ### Wi-Fi and Bluetooth
@@ -156,7 +156,7 @@ Window thumbnails capture the selected card’s exact Wayland window, not its re
 
 ### Notifications
 
-**Entry and requirements.** Toast notifications appear when the notification service is available and the shell is not in DND or locked. Open **Notificações** from Quick Settings Home to launch the independent Notification Center window.
+**Entry and requirements.** Toast notifications appear when the notification service is available and the shell is not in DND or locked. Press **Super+N** or open **Notificações** from Quick Settings Home to launch the independent Notification Center window.
 
 **Steps and result.** Critical toasts are pinned above ordinary toasts, newest first in each urgency band, up to three; ordinary chatter cannot evict a critical toast. Criticals do not auto-expire. Hover pauses both optional progress and dismissal, then resumes their remaining interval. Same-ID content updates keep the card, position and countdown; urgency changes move between priority bands. Clickable message areas exist only for real default actions; other visible actions wrap below the message. Toast dismissal/expiry removes only the popup, not the daemon's active notification or history. Open the center for keyboard access: its header keeps **Não perturbe**, notification Settings and close inline, followed by **Histórico** / **Dispensar todas**. Its scrolling viewport follows live GDK geometry and accounts for the measured header and current monitor reservations, including expanded groups and mode changes while the center remains open. Groups retain headings and counts when collapsed. Center actions dismiss the active item while retaining history. In history, expand the existing body, use **Mostrar mais** beyond twenty entries, delete individual saved entries, or confirm **Limpar histórico**; clearing history does not change DND.
 
@@ -166,7 +166,7 @@ Window thumbnails capture the selected card’s exact Wayland window, not its re
 
 ### Lock and unlock
 
-**Entry and requirements.** In Quick Settings choose **Lock screen** or **Power options → Lock**. A routed `shade-shell lockscreen` request also maps to the registered `lockscreen` action when the shell is already running. Unlocking requires the account authentication service; fingerprint is available only when configured and exposed.
+**Entry and requirements.** Press **Super+L** or **Super+Esc**, or in Quick Settings choose **Lock screen** or **Power options → Lock**. The session also locks before every suspension. A routed `shade-shell lockscreen` request maps to the registered `lockscreen` action when the shell is already running. Unlocking requires the account authentication service; fingerprint is available only when configured and exposed.
 
 **Steps and result.** Enter the account password and press Enter. Fingerprint starts when available, independently of password authentication. Only successful authentication releases the compositor's session lock.
 
@@ -176,7 +176,7 @@ Window thumbnails capture the selected card’s exact Wayland window, not its re
 
 ### Suspend, log out, restart, or power off
 
-**Entry and requirements.** Open Quick Settings → **Power options**. Actual destructive power operations are not exercised by the headless review workflow.
+**Entry and requirements.** Open Quick Settings → **Power options**, or press **Super+Shift+Q** to log out. Actual destructive power operations are not exercised by the headless review workflow.
 
 **Steps and result.** **Suspend** and **Lock** dispatch immediately. **Log Out**, **Restart**, and **Power Off** open a native confirmation dialog explaining the consequence. **Cancel** is the default response; only the explicit destructive response dispatches the request, at most once.
 

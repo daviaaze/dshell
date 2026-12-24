@@ -1,3 +1,4 @@
+import type Gio from 'gi://Gio?version=2.0';
 import SessionLockService from '../session/sessionLockService';
 import ShellState from '../state/shellState';
 import {describe, expect, it, run} from './test-runner';
@@ -70,6 +71,29 @@ describe('ShellState transient surfaces', () => {
         expect(state.clipboardOpen).toBe(false);
         state.screenlocked = false;
         state.closeAll();
+    });
+});
+
+describe('ShellState shortcut actions', () => {
+    it('cancels an open window switcher with Super+Esc and locks the session otherwise', () => {
+        const state = reset();
+        const actions = new Map<string, Gio.SimpleAction>();
+        state.registerCommands({
+            add_action: (action: Gio.SimpleAction) => actions.set(action.name, action),
+        } as unknown as Gio.Application);
+        let open = true;
+        state.registerWidgetActions({
+            onHideWindowSwitcher: () => {
+                const wasOpen = open;
+                open = false;
+                return wasOpen;
+            },
+        });
+        actions.get('lock-or-cancel')?.activate(null);
+        expect(state.screenlocked).toBe(false);
+        actions.get('lock-or-cancel')?.activate(null);
+        expect(state.screenlocked).toBe(true);
+        state.screenlocked = false;
     });
 });
 

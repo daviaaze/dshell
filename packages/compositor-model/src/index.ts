@@ -159,9 +159,7 @@ function validateAction(action: unknown, path: string, errors: ConfigValidationE
     if (
         action.type === 'shell-action' &&
         typeof action.name === 'string' &&
-        /^[a-z0-9-]+$/.test(action.name) &&
-        typeof action.command === 'string' &&
-        action.command.trim()
+        /^[a-z0-9-]+$/.test(action.name)
     )
         return;
     if (
@@ -327,11 +325,18 @@ function desktopCommand(desktopId: string): string {
     if (!DESKTOP_ID.test(desktopId)) throw new Error('Invalid desktop application identifier');
     return `uwsm-app -t service -- ${desktopId}.desktop`;
 }
+/**
+ * Hyprland custom events with this prefix carry a shell action name. The shell already listens to
+ * the compositor, so a key press reaches it without spawning a process.
+ */
+export const SHELL_EVENT_PREFIX = 'shade ';
+
 function dispatcher(action: BindAction): string {
     if (action.type === 'launch-app')
         return `hl.dsp.exec_cmd(${luaString(desktopCommand(action.desktopId))})`;
     if (action.type === 'command') return `hl.dsp.exec_cmd(${luaString(action.command)})`;
-    if (action.type === 'shell-action') return `hl.dsp.exec_cmd(${luaString(action.command)})`;
+    if (action.type === 'shell-action')
+        return `hl.dsp.event(${luaString(SHELL_EVENT_PREFIX + action.name)})`;
     const args = action.args === undefined ? '' : lua(action.args);
     switch (action.name) {
         case 'close':
@@ -344,8 +349,24 @@ function dispatcher(action: BindAction): string {
             return 'hl.dsp.window.float({ action = "toggle" })';
         case 'focus':
             return `hl.dsp.focus(${args})`;
-        case 'move':
-            return `hl.dsp.window.move(${args})`;
+        case 'move': {
+            const move = `hl.dsp.window.move(${args})`;
+            const direction = (action.args as {direction?: string} | undefined)?.direction;
+            if (!direction) return move;
+            // Hyprland looks for the next monitor beside the middle of the window, so it finds none
+            // when that point is above or below the neighbour, and never does for a floating window.
+            // A window that did not move asks for the monitor on that side, as focus does. One
+            // without a workspace is left alone: moving it crashes Hyprland 0.57.
+            const side = luaString(direction.charAt(0));
+            return `function()
+  local window = hl.get_active_window()
+  local from = window and window.workspace and window.at
+  hl.dispatch(${move})
+  if from and window.at.x == from.x and window.at.y == from.y and hl.get_monitor(${side}) then
+    hl.dispatch(hl.dsp.window.move({ monitor = ${side} }))
+  end
+end`;
+        }
         case 'layout':
             return `hl.dsp.layout(${args})`;
         case 'group-toggle':
@@ -362,10 +383,10 @@ function dispatcher(action: BindAction): string {
             return 'hl.dsp.window.drag()';
         case 'exact-pseudo':
             return `function()
-  hl.dsp.window.float({ action = "on" })()
-  hl.dsp.window.resize({ x = 1920, y = 1080 })()
-  hl.dsp.window.float({ action = "off" })()
-  hl.dsp.window.pseudo()()
+  hl.dispatch(hl.dsp.window.float({ action = "on" }))
+  hl.dispatch(hl.dsp.window.resize({ x = 1920, y = 1080 }))
+  hl.dispatch(hl.dsp.window.float({ action = "off" }))
+  hl.dispatch(hl.dsp.window.pseudo())
 end`;
     }
 }

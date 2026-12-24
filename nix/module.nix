@@ -55,6 +55,11 @@ in
         default = "firefox";
         description = "Desktop file name of the default web browser (SUPER+B). Not installed by this module.";
       };
+      defaultEditor = lib.mkOption {
+        type = lib.types.str;
+        default = "dev.zed.Zed";
+        description = "Desktop file name of the default code editor (SUPER+C). Not installed by this module.";
+      };
       defaultFileManager = lib.mkOption {
         type = lib.types.str;
         default = "org.gnome.Nautilus";

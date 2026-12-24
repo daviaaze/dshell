@@ -1,5 +1,9 @@
 import {defineWidget} from '@shade/core/define';
-import windowswitcher, {hideWindowSwitcher, toggleWindowSwitcher} from './index';
+import windowswitcher, {
+    cycleWindowSwitcher,
+    hideWindowSwitcher,
+    toggleWindowSwitcher,
+} from './index';
 
 export default defineWidget({
     name: 'windowswitcher',
@@ -7,6 +11,7 @@ export default defineWidget({
     mount: windowswitcher,
     actions: {
         onToggleWindowSwitcher: () => toggleWindowSwitcher(),
+        onCycleWindowSwitcher: (step) => cycleWindowSwitcher(step),
         onHideWindowSwitcher: () => hideWindowSwitcher(),
     },
 });

@@ -7,18 +7,11 @@
 let
   cfg = config.programs.shade.desktop;
   # Bindings are data (BindSpec) in the compositor seed; the TypeScript model
-  # renders them as compositor-native dispatchers. Shell panels keep the exact
-  # guarded D-Bus command below, and external commands stay plain commands, so
-  # existing shell helpers and failure notifications are preserved.
-  shade-action =
-    action:
-    let
-      dest = "com.caioasmuniz.shade_shell";
-      object = "/com/caioasmuniz/shade_shell";
-      method = "org.gtk.Actions.Activate";
-      notify = lib.getExe pkgs.libnotify;
-    in
-    ''if ${lib.getExe' pkgs.systemd "busctl"} --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s ${dest} | grep -q 'true'; then ${lib.getExe' pkgs.glib "gdbus"} call --session --dest ${dest} --object-path ${object} --method ${method} '${action}' '[]' '{}'; rc=$?; [ $rc -ne 0 ] && ${notify} -a shade-shell -u critical "shade-action '${action}' failed" "gdbus returned exit code $rc"; else ${notify} -a shade-shell -u critical "shade-action '${action}' failed" "shade-shell is not running (bus name ${dest} not owned)"; exit 1; fi'';
+  # renders them as compositor-native dispatchers. A shell action becomes a
+  # Hyprland event the shell already listens to, so its key press spawns nothing.
+  #
+  # One rule for every arrow chord: Super focuses, Shift takes the window along,
+  # Alt goes to a workspace and Ctrl resizes.
   hyprctl = lib.getExe' config.programs.hyprland.package "hyprctl";
   zoom = pkgs.writeShellScript "shade-zoom" ''
     step="$1"
@@ -98,12 +91,11 @@ let
     type = "command";
     inherit command;
   };
-  shell = name: command: {
+  shell = name: {
     type = "shell-action";
-    inherit name command;
+    inherit name;
   };
 
-  # Shell actions keep their typed name; the command is what actually runs.
   shellBind =
     {
       id,
@@ -111,7 +103,6 @@ let
       mods ? [ ],
       key,
       title,
-      command,
     }:
     bind {
       inherit
@@ -121,8 +112,9 @@ let
         title
         ;
       category = categories.shade;
-      action = shell name command;
+      action = shell name;
     };
+
   # Hardware keys fire while the session is locked.
   lockedBind =
     {
@@ -149,30 +141,12 @@ let
     "up"
     "down"
   ];
-  # Directional chords also exist on the IJKL cluster (j = left, l = right, i = up, k = down).
-  ijkl = {
-    left = "j";
-    right = "l";
-    up = "i";
-    down = "k";
-  };
   where = {
     left = "à esquerda";
     right = "à direita";
     up = "acima";
     down = "abaixo";
   };
-  # Arrow chord plus its IJKL twin; `spec` carries everything except the key.
-  withIjkl = dir: spec: [
-    (bind (spec // { key = dir; }))
-    (bind (
-      spec
-      // {
-        id = "${spec.id}-ijkl";
-        key = ijkl.${dir};
-      }
-    ))
-  ];
 
   appBinds = [
     (bind {
@@ -193,7 +167,10 @@ let
     })
     (bind {
       id = "volume-mixer";
-      mods = [ "SUPER" ];
+      mods = [
+        "SUPER"
+        "SHIFT"
+      ];
       key = "V";
       title = "Mostrar ou ocultar mixer de volume";
       category = categories.apps;
@@ -213,7 +190,7 @@ let
       key = "C";
       title = "Abrir editor de código";
       category = categories.apps;
-      action = launch "code";
+      action = launch cfg.defaultEditor;
     })
   ];
 
@@ -244,9 +221,10 @@ let
         "SHIFT"
       ];
       key = "Q";
-      title = "Sair do Hyprland";
+      title = "Sair da sessão";
       category = categories.system;
-      action = run "pkill Hyprland";
+      # The shell asks first; without a shell to ask, this is still the way out.
+      action = run "${lib.getExe' pkgs.systemd "busctl"} --user call --auto-start=no com.caioasmuniz.shade_shell /com/caioasmuniz/shade_shell org.gtk.Actions Activate 'sava{sv}' confirm-logout 0 0 || pkill Hyprland";
     })
   ];
 
@@ -321,35 +299,25 @@ let
     })
   ];
 
+  # The key left of 1 on ABNT2.
   scratchpadBinds = [
     (bind {
-      id = "scratchpad-toggle-pause";
-      key = "Pause";
+      id = "scratchpad-toggle";
+      mods = [ "SUPER" ];
+      key = "apostrophe";
       title = "Mostrar ou ocultar scratchpad";
       category = categories.workspaces;
       action = dispatch "toggle-special-workspace" "scratchpad";
     })
     (bind {
-      id = "scratchpad-toggle-insert";
-      key = "Insert";
-      title = "Mostrar ou ocultar scratchpad";
-      category = categories.workspaces;
-      action = dispatch "toggle-special-workspace" "scratchpad";
-    })
-    (bind {
-      id = "scratchpad-send-insert";
-      mods = [ "SUPER" ];
-      key = "Insert";
-      title = "Enviar janela ao scratchpad";
-      category = categories.workspaces;
-      action = dispatch "move" { workspace = "special:scratchpad"; };
-    })
-    (bind {
-      id = "scratchpad-send-pause";
-      mods = [ "SUPER" ];
-      key = "Pause";
-      title = "Enviar janela ao scratchpad";
-      category = categories.workspaces;
+      id = "scratchpad-send";
+      mods = [
+        "SUPER"
+        "SHIFT"
+      ];
+      key = "apostrophe";
+      title = "Mover janela para o scratchpad";
+      category = categories.windows;
       action = dispatch "move" { workspace = "special:scratchpad"; };
     })
   ];
@@ -365,25 +333,28 @@ let
     })
   ];
 
-  focusBinds = lib.concatMap (
+  focusBinds = map (
     dir:
-    withIjkl dir {
+    bind {
       id = "focus-${dir}";
       mods = [ "SUPER" ];
+      key = dir;
       title = "Focar janela ${where.${dir}}";
       category = categories.windowFocus;
       action = dispatch "focus" { direction = dir; };
     }
   ) arrows;
 
-  moveBinds = lib.concatMap (
+  # At the screen edge this carries the window to the next monitor.
+  moveBinds = map (
     dir:
-    withIjkl dir {
+    bind {
       id = "move-window-${dir}";
       mods = [
         "SUPER"
         "SHIFT"
       ];
+      key = dir;
       title = "Mover janela ${where.${dir}}";
       category = categories.windows;
       action = dispatch "move" { direction = dir; };
@@ -394,113 +365,61 @@ let
     left = {
       id = "workspace-previous";
       target = "r-1";
-      title = "Ir para o espaço de trabalho anterior";
+      place = "o espaço de trabalho anterior";
     };
     right = {
       id = "workspace-next";
       target = "r+1";
-      title = "Ir para o próximo espaço de trabalho";
+      place = "o próximo espaço de trabalho";
     };
     up = {
       id = "workspace-back";
       target = "previous_per_monitor";
-      title = "Voltar ao espaço de trabalho anterior do monitor";
+      place = "o último espaço de trabalho usado no monitor";
     };
     down = {
       id = "workspace-empty";
       target = "emptynm";
-      title = "Ir para o próximo espaço de trabalho vazio";
+      place = "um espaço de trabalho vazio";
     };
-  };
+  }
+  // lib.genAttrs (map toString (lib.range 1 9)) (number: {
+    id = "workspace-${number}";
+    target = number;
+    place = "o espaço de trabalho ${number}";
+  });
+  # Going to a workspace and taking the focused window there differ only by Shift.
   workspaceBinds = lib.concatMap (
-    dir:
+    key:
     let
-      target = workspaceTargets.${dir};
+      destination = workspaceTargets.${key};
+      mods = [ "SUPER" ] ++ lib.optional (lib.elem key arrows) "ALT";
     in
-    withIjkl dir {
-      inherit (target) id title;
-      mods = [
-        "SUPER"
-        "ALT"
-      ];
-      category = categories.workspaces;
-      action = dispatch "focus" { workspace = target.target; };
-    }
-  ) arrows;
-
-  # Sending a window to a monitor or workspace is bound on the arrows, and on
-  # the IJKL cluster only for up and down.
-  sendTargets = {
-    left = {
-      id = "move-window-monitor-previous";
-      args = {
-        monitor = "-1";
-      };
-      title = "Mover janela para o monitor anterior";
-    };
-    right = {
-      id = "move-window-monitor-next";
-      args = {
-        monitor = "+1";
-      };
-      title = "Mover janela para o próximo monitor";
-    };
-    up = {
-      id = "move-window-workspace-previous";
-      args = {
-        workspace = "m-1";
-      };
-      title = "Mover janela para o espaço de trabalho anterior";
-    };
-    down = {
-      id = "move-window-workspace-empty";
-      args = {
-        workspace = "emptynm";
-      };
-      title = "Mover janela para o próximo espaço de trabalho vazio";
-    };
-  };
-  sendBind =
-    dir: key: suffix:
-    let
-      target = sendTargets.${dir};
-    in
-    bind {
-      id = "${target.id}${suffix}";
-      mods = [
-        "SUPER"
-        "SHIFT"
-        "ALT"
-      ];
-      inherit key;
-      inherit (target) title;
-      category = categories.windows;
-      action = dispatch "move" target.args;
-    };
-  sendBinds =
-    map (dir: sendBind dir dir "") arrows
-    ++ map (dir: sendBind dir ijkl.${dir} "-ijkl") [
-      "up"
-      "down"
-    ];
+    [
+      (bind {
+        inherit (destination) id;
+        inherit mods key;
+        title = "Ir para ${destination.place}";
+        category = categories.workspaces;
+        action = dispatch "focus" { workspace = destination.target; };
+      })
+      (bind {
+        id = "move-window-${destination.id}";
+        mods = mods ++ [ "SHIFT" ];
+        inherit key;
+        title = "Mover janela para ${destination.place}";
+        category = categories.windows;
+        action = dispatch "move" { workspace = destination.target; };
+      })
+    ]
+  ) (arrows ++ map toString (lib.range 1 9));
 
   shellBinds = [
     (shellBind {
-      id = "display-next";
+      id = "display-mode-chooser";
       mods = [ "SUPER" ];
       key = "M";
-      title = "Alternar layouts de monitores";
-      command = "shade-shell display-next";
-    })
-    (shellBind {
-      id = "display-mode-chooser";
-      mods = [
-        "SUPER"
-        "ALT"
-      ];
-      key = "M";
       title = "Escolher modo de exibição";
-      command = "shade-shell display-mode-chooser";
     })
     (shellBind {
       id = "display-toggle-internal";
@@ -510,14 +429,12 @@ let
       ];
       key = "M";
       title = "Ativar ou desativar monitor interno";
-      command = "shade-shell display-toggle-internal";
     })
     (shellBind {
       id = "display-mode-chooser-key";
       name = "display-mode-chooser";
       key = "XF86Display";
       title = "Escolher modo de exibição";
-      command = "shade-shell display-mode-chooser";
     })
     # Fn+F7 on the ThinkBook is firmware-mapped to Super+P (libinput: KEY_LEFTMETA + KEY_P).
     (bind {
@@ -531,55 +448,74 @@ let
       action = run "${hyprctl} dispatch 'hl.dsp.dpms({action=\"toggle\"})'";
     })
     (shellBind {
+      id = "lock-session";
+      name = "lockscreen";
+      mods = [ "SUPER" ];
+      key = "L";
+      title = "Bloquear tela";
+    })
+    (shellBind {
+      id = "lock-session-escape";
+      name = "lock-or-cancel";
+      mods = [ "SUPER" ];
+      key = "Escape";
+      title = "Bloquear tela";
+    })
+    (shellBind {
       id = "toggle-clipboard";
-      mods = [
-        "SUPER"
-        "SHIFT"
-      ];
+      mods = [ "SUPER" ];
       key = "V";
-      title = "Mostrar ou ocultar gerenciador da área de transferência";
-      command = shade-action "toggle-clipboard";
+      title = "Mostrar ou ocultar área de transferência";
     })
     (shellBind {
       id = "toggle-applauncher";
       mods = [ "SUPER" ];
       key = "Space";
       title = "Mostrar ou ocultar lançador de aplicativos";
-      command = shade-action "toggle-applauncher";
     })
     (shellBind {
       id = "toggle-quicksettings";
       mods = [ "SUPER" ];
-      key = "n";
-      title = "Mostrar ou ocultar configurações rápidas";
-      command = shade-action "toggle-quicksettings";
+      key = "A";
+      title = "Mostrar ou ocultar controles rápidos";
+    })
+    (shellBind {
+      id = "toggle-notifications";
+      mods = [ "SUPER" ];
+      key = "N";
+      title = "Mostrar ou ocultar notificações";
     })
     (shellBind {
       id = "toggle-bar";
       mods = [ "SUPER" ];
-      key = "w";
+      key = "W";
       title = "Mostrar ou ocultar barra";
-      command = shade-action "toggle-bar";
     })
     (shellBind {
-      id = "toggle-windowswitcher";
+      id = "next-window";
       mods = [ "SUPER" ];
       key = "TAB";
-      title = "Mostrar ou ocultar alternador de janelas";
-      command = shade-action "toggle-windowswitcher";
+      title = "Alternar entre janelas";
+    })
+    (shellBind {
+      id = "previous-window";
+      mods = [
+        "SUPER"
+        "SHIFT"
+      ];
+      key = "TAB";
+      title = "Alternar entre janelas, para trás";
     })
     (shellBind {
       id = "toggle-settings";
       mods = [ "SUPER" ];
       key = "comma";
       title = "Mostrar ou ocultar configurações";
-      command = shade-action "toggle-settings";
     })
     (shellBind {
       id = "screenshot-overlay";
       key = "Print";
       title = "Mostrar ou ocultar painel de captura de tela";
-      command = shade-action "screenshot-overlay";
     })
     (shellBind {
       id = "screenshot";
@@ -589,7 +525,6 @@ let
       ];
       key = "S";
       title = "Capturar tela";
-      command = shade-action "screenshot";
     })
     (shellBind {
       id = "record";
@@ -599,7 +534,6 @@ let
       ];
       key = "R";
       title = "Iniciar ou parar gravação";
-      command = shade-action "record";
     })
     (shellBind {
       id = "record-area";
@@ -609,7 +543,6 @@ let
       ];
       key = "P";
       title = "Gravar área selecionada";
-      command = shade-action "record-area";
     })
   ];
 
@@ -792,14 +725,15 @@ let
       y = 64;
     };
   };
-  resizeBinds = lib.concatMap (
+  resizeBinds = map (
     dir:
-    withIjkl dir {
+    bind {
       id = "resize-window-${dir}";
       mods = [
         "SUPER"
         "CTRL"
       ];
+      key = dir;
       title = "Redimensionar janela ${where.${dir}}";
       category = categories.windows;
       action = dispatch "resize" (resizeStep.${dir} // { relative = true; });
@@ -816,7 +750,6 @@ let
     ++ focusBinds
     ++ moveBinds
     ++ workspaceBinds
-    ++ sendBinds
     ++ shellBinds
     ++ groupBinds
     ++ zoomBinds

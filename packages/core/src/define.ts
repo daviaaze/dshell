@@ -46,7 +46,10 @@ export interface ServiceSpec {
 export interface WidgetActions {
     onToggleSettings: () => void;
     onToggleWindowSwitcher: () => void;
-    onHideWindowSwitcher: () => void;
+    onCycleWindowSwitcher: (step: 1 | -1) => void;
+    /** Returns whether the switcher was open. */
+    onHideWindowSwitcher: () => boolean;
+    onConfirmLogout: () => void;
 }
 
 export interface WidgetDef {
