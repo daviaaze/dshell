@@ -19,7 +19,7 @@ import {notificationCenterContentHeight} from '../common/notificationModel';
 import {prewarmSurface} from '../common/prewarmSurface';
 import {OPAQUE_SURFACE_CSS, SURFACE_PADDING, SURFACE_SECTION_SPACING} from '../common/surface';
 import {openSettings} from '../settings/settingsOpen';
-import {isHistoryClearDialogOpen, NotificationDndControl, NotificationList} from './list';
+import {NotificationDndControl, NotificationList} from './list';
 
 const WIDTH = 544;
 const MARGIN = 4;
@@ -251,21 +251,6 @@ export default () => {
                 self.add_controller(keys);
                 self.connect('unmap', () => {
                     if (!prewarming) state.closeNotifications();
-                });
-                self.connect('notify::is-active', () => {
-                    const modalChildOpen =
-                        isHistoryClearDialogOpen(self) ||
-                        getApp()
-                            .get_windows()
-                            .some(
-                                (window) =>
-                                    window !== self &&
-                                    window.get_transient_for() === self &&
-                                    window.modal
-                            );
-                    if (self.visible && !self.isActive && !modalChildOpen && !prewarming) {
-                        state.closeNotifications();
-                    }
                 });
                 onCleanup(() => {
                     alive = false;

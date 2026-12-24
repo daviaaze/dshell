@@ -17,9 +17,6 @@ import {parseNotificationBody} from '../common/notificationContent';
 import {escapeNotificationMarkup} from '../common/notificationModel';
 
 const HISTORY_PAGE_SIZE = 20;
-const historyClearDialogs = new WeakSet<Gtk.Window>();
-
-export const isHistoryClearDialogOpen = (window: Gtk.Window) => historyClearDialogs.has(window);
 
 function accessibleLabel(widget: Gtk.Widget, label: string) {
     widget.update_property(
@@ -28,7 +25,7 @@ function accessibleLabel(widget: Gtk.Widget, label: string) {
     );
 }
 
-/** Native switch semantics and the stable name are consumed by VM accessibility scripts. */
+/** Native switch semantics and the stable name are consumed by accessibility scripts. */
 export const NotificationDndControl = () => {
     const dnd = DndService.get_default();
     return (
@@ -108,7 +105,6 @@ const NotificationListContent = ({
     const clearHistory = (parent: Gtk.Widget) => {
         const root = parent.get_root();
         if (!(root instanceof Gtk.Window)) return;
-        historyClearDialogs.add(root);
         const dialog = new Adw.AlertDialog({
             heading: 'Limpar histórico de notificações?',
             body: 'Isso remove permanentemente todas as notificações salvas e não altera o modo Não perturbe.',
@@ -122,7 +118,6 @@ const NotificationListContent = ({
         const previousKeymode = astalRoot?.keymode;
         if (astalRoot) astalRoot.keymode = Astal.Keymode.NONE;
         dialog.connect('closed', () => {
-            historyClearDialogs.delete(root);
             if (astalRoot && previousKeymode !== undefined) astalRoot.keymode = previousKeymode;
         });
         dialog.connect('response', (_dialog, response) => {
