@@ -40,6 +40,35 @@ class CoreTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 ui.parse_scales(value)
 
+    def test_graphics_card_leaves_the_card_of_the_desktop_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def card(name, **outputs):
+                (root / name).mkdir()
+                for output, status in outputs.items():
+                    (root / name / f"{name}-{output}").mkdir()
+                    (root / name / f"{name}-{output}" / "status").write_text(status + "\n")
+            card("card0", DP="disconnected")
+            card("card1", DP="connected", HDMI="disconnected")
+            (root / "renderD128").mkdir()
+            self.assertEqual(ui.graphics_card(root), "/dev/dri/card0")
+            (root / "card0/card0-DP/status").write_text("connected\n")
+            self.assertEqual(ui.graphics_card(root), "/dev/dri/card1")
+
+    def test_harness_settings_win_over_the_configuration_it_starts_from(self):
+        config = ui.hyprland_config((1280, 720), 1, Path("/tmp/shell.sh"), "hl.config({animations = {enabled = true}})")
+        self.assertLess(config.index("enabled = true"), config.index("animations = {enabled = false}"))
+
+    def test_flow_passes_only_when_it_ended_with_every_check_right(self):
+        import flows
+        right, wrong = {"what": "bar", "ok": True, "detail": ""}, {"what": "lock", "ok": False, "detail": "open"}
+        self.assertEqual(flows.failures(0, [right]), [])
+        self.assertEqual(flows.failures(0, [right, wrong]), ["lock  [open]"])
+        for status, checks in ((1, [right]), (None, [right]), (0, [])):
+            with self.subTest(status=status, checks=checks):
+                self.assertTrue(flows.failures(status, checks))
+
     def test_config_disables_real_panel_and_uses_fractional_scale(self):
         config = ui.hyprland_config((1280, 720), 1.5, Path("/tmp/private shell.sh"))
         self.assertIn('output = "eDP-1", disabled = true', config)

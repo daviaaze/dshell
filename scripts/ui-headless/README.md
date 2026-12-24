@@ -11,7 +11,7 @@ python3 scripts/ui-headless/run.py \
 
 The runner enters `nix develop --impure` once if its tools are missing. Python
 uses only the standard library. This is a native Linux/Hyprland test, not a VM
-and not a browser or a mock shell. It needs this machine's `/dev/dri/card1`,
+and not a browser or a mock shell. It needs a graphics card in `/dev/dri`,
 working user/mount namespaces, and the devshell dependencies already available.
 It does not install a NixOS generation or build a shell package.
 
@@ -21,16 +21,45 @@ The run fails without a successful bootstrap and a valid RSS sample. The maximum
 is over samples, not an OS high-water mark. Run timings separately without GTK
 debug output. Keep screenshots and accessibility snapshots private.
 
+## Flows
+
+`flows.py` uses the **packaged** shell the way a person does: it presses the
+shortcuts of the NixOS module, plugs screens in and out, suspends, records, and
+compares what the shell shows with what Hyprland reports. Run it after changing
+shortcuts, panels, bars, displays, the lock or recording, and after updating
+nixpkgs, Astal or Hyprland:
+
+```sh
+python3 scripts/ui-headless/flows.py            # all of them, about 3 minutes
+python3 scripts/ui-headless/flows.py desk edges # only these
+python3 scripts/ui-headless/flows.py --list     # what each one does
+```
+
+Each flow prints one line, followed by every check that failed. The exit status
+is `0` only when all checks of all flows passed; a flow that stops early or
+checks nothing has failed. Logs stay in the directory it names. `--package`
+takes another build, to see whether an older version had the same problem. It
+has to understand the shortcuts of this checkout, so 0.3.0 is about the oldest.
+
+A flow runs in a process namespace of its own, with a private system bus, a
+stand-in for logind (`flows/login1.js`) and a PipeWire without hardware, so it
+may lock, suspend, record and kill a recorder without reaching the desktop. It
+needs a NixOS desktop with PipeWire, kitty and a screen recorder installed, so
+CI does not run it. Real suspend, real cables, sign-in and fingerprint readers
+are not covered.
+
 ## Safety and lifetime
 
 - Each worker uses `unshare -Urm` and **mounts tmpfs over `/dev/input` before
   starting Hyprland**. Real input devices are never passed to the compositor.
-- The only DRM device requested is `/dev/dri/card1`, using
-  `LIBSEAT_BACKEND=noop`; `eDP-1` is disabled in the private configuration.
+- The only DRM device requested is a card that drives no screen, or the last
+  card where they all do, using `LIBSEAT_BACKEND=noop`; `eDP-1` is disabled in
+  the private configuration.
 - Runtime/config/cache/state/data directories are private. `GSETTINGS_BACKEND`
   is `memory`, so the real dconf database is not changed. System services such
   as NetworkManager and UPower are still real: scenes are deliberately limited
-  to panel toggles, typing and pointer input. Do not add power/lock actions.
+  to panel toggles, typing and pointer input. Do not add power/lock actions;
+  those belong in a flow, which has no real system service within reach.
 - The session bus address is read from the private Hyprland process's
   `/proc/<pid>/environ`, never from the invoking desktop's bus.
 - Keyboard and pointer injection use Wayland virtual devices, not `/dev/input`.
@@ -113,8 +142,8 @@ dimension assertion remains strict.
 
 ## Scenes and input
 
-JSON scenes retain the `steps` shape of `scripts/vm-scenes`, but `run` is a
-**GActions name**, never an arbitrary shell command. Example:
+JSON scenes are lists of `steps`, where `run` is a **GActions name**, never an
+arbitrary shell command. Example:
 
 ```json
 {

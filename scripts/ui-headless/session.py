@@ -11,8 +11,8 @@ import subprocess
 import threading
 import time
 
-from core import (OUTPUT, SAFE_ACTIONS, activate_parameters, capture_scale, find_layer, hyprland_config,
-                  layer_assertions, layer_region, logical_size, owns_environment, read_png)
+from core import (OUTPUT, SAFE_ACTIONS, activate_parameters, capture_scale, find_layer, graphics_card,
+                  hyprland_config, layer_assertions, layer_region, logical_size, owns_environment, read_png)
 from wlpointer import VirtualPointer
 
 DOMAIN = "com.caioasmuniz.shade_shell"
@@ -64,20 +64,23 @@ def parse_variant(value):
 
 
 class Session:
-    def __init__(self, root, output, size, scale, cancel, timeout=165, ready_timeout=90, wayland_debug=False):
+    def __init__(self, root, output, size, scale, cancel, timeout=165, ready_timeout=90, wayland_debug=False,
+                 start_script="scripts/dev.sh", base_config=""):
         self.root, self.output = Path(root), Path(output)
         self.runtime = self.root / "r"
         self.size, self.scale, self.cancel = size, scale, cancel
         self.timeout, self.ready_timeout = timeout, ready_timeout
         self.wayland_debug = wayland_debug
+        self.start_script, self.base_config = start_script, base_config
         self.process = self.timer = self.pointer = None
         self.started = None
         self.bus_address = self.a11y_address = None
         self.cleanup_lock = threading.Lock()
         self.env = os.environ.copy()
-        for key in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "NO_AT_BRIDGE", "LD_PRELOAD"):
+        for key in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "NO_AT_BRIDGE", "LD_PRELOAD",
+                    "PIPEWIRE_RUNTIME_DIR", "PIPEWIRE_REMOTE", "PULSE_SERVER", "PULSE_RUNTIME_PATH"):
             self.env.pop(key, None)
-        self.env.update(XDG_RUNTIME_DIR=str(self.runtime), AQ_DRM_DEVICES="/dev/dri/card1",
+        self.env.update(XDG_RUNTIME_DIR=str(self.runtime),
                         AQ_NO_KMS_REQUIREMENT="1", LIBSEAT_BACKEND="noop", XDG_SESSION_TYPE="wayland",
                         HYPRLAND_NO_CRASHREPORTER="1", HYPRLAND_NO_SD_NOTIFY="1", GSETTINGS_BACKEND="memory",
                         GTK_A11Y="atspi", TMPDIR=str(self.root),
@@ -149,6 +152,7 @@ class Session:
         self.output.mkdir(parents=True, exist_ok=True)
         for name in ("config", "state", "cache", "data"):
             (self.root / name).mkdir()
+        self.env["AQ_DRM_DEVICES"] = graphics_card()
         launcher = atspi_launcher()
         if not launcher:
             raise RuntimeError("at-spi-bus-launcher missing; run inside nix develop")
@@ -173,10 +177,10 @@ export LD_PRELOAD={preload}
 {shlex.quote(str(Path(launcher).with_name('at-spi2-registryd')))} >{shlex.quote(str(self.output / 'a11y-registry.log'))} 2>&1 &
 wtype -s {int(self.timeout * 1000)} >{shlex.quote(str(self.output / 'input.log'))} 2>&1 &
 trap 'printf "%s" "$?" >{shlex.quote(str(self.runtime / 'shell-status'))}' EXIT
-bash scripts/dev.sh
+bash {shlex.quote(str(self.start_script))}
 ''')
         config = self.root / "hypr.lua"
-        config.write_text(hyprland_config(self.size, self.scale, shell))
+        config.write_text(hyprland_config(self.size, self.scale, shell, self.base_config))
         shutil.copyfile(config, self.output / "hypr.lua")
         self.started = time.monotonic()
         with (self.output / "hyprland.log").open("w") as log:
@@ -202,7 +206,7 @@ bash scripts/dev.sh
             if time.monotonic() < marker_deadline and BAR_MOUNTED not in shell_log.read_text(errors="replace"):
                 return None
             return find_layer(self.layers(), "shade-bar")
-        self.wait(bar_ready, "shade-bar layer (real scripts/dev.sh)", timeout=self.ready_timeout)
+        self.wait(bar_ready, f"shade-bar layer ({self.start_script})", timeout=self.ready_timeout)
         monitors = json.loads(self.command("hyprctl", "monitors", "-j"))
         if len(monitors) != 1 or monitors[0]["name"] != OUTPUT:
             raise RuntimeError(f"unsafe/unexpected outputs in private session: {[m['name'] for m in monitors]}")

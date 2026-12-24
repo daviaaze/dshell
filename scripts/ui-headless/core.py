@@ -55,9 +55,23 @@ def parse_scales(value):
     return scales
 
 
-def hyprland_config(size, scale, shell_script):
+def graphics_card(root=Path("/sys/class/drm")):
+    """A card that drives no screen, or the last one where they all do, as on a laptop with one card.
+
+    On the card of a running desktop Hyprland finds the outputs taken and aborts."""
+    cards = sorted(card for card in root.glob("card*") if card.name.removeprefix("card").isdigit())
+    if not cards:
+        raise RuntimeError(f"no graphics card in {root}")
+    idle = [card for card in cards
+            if all(status.read_text().strip() != "connected" for status in card.glob(f"{card.name}-*/status"))]
+    return f"/dev/dri/{(idle or cards)[-1].name}"
+
+
+def hyprland_config(size, scale, shell_script, base_config=""):
+    """Lua for one session. `base_config` runs first, so what the harness needs always wins."""
     command = "bash " + shlex.quote(str(shell_script))
-    return f'''hl.config({{debug = {{enable_stdout_logs = true, disable_scale_checks = true}}, animations = {{enabled = false}}}})
+    return f'''{base_config}
+hl.config({{debug = {{enable_stdout_logs = true, disable_scale_checks = true}}, animations = {{enabled = false}}}})
 hl.monitor({{output = "eDP-1", disabled = true}})
 hl.monitor({{output = "{OUTPUT}", mode = "{size[0]}x{size[1]}@60", position = "0x0", scale = {scale:g}}})
 hl.on("hyprland.start", function()

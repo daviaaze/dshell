@@ -88,8 +88,9 @@ def merged_env(env=None, debug=False):
 
 class Shell:
     def __init__(self, out=None, size=(1920, 1080), scale=1.0, env=None, debug=False,
-                 timeout=165, ready_timeout=90, ready=True, repo=REPO):
+                 timeout=165, ready_timeout=90, ready=True, repo=REPO, start_script="scripts/dev.sh", base_config=""):
         self.size, self.scale, self.repo = size, scale, Path(repo)
+        self.start_script, self.base_config = start_script, base_config
         self.env = merged_env(env, debug)
         self.timeout, self.ready_timeout, self.wait_ready_on_enter = timeout, ready_timeout, ready
         self.out = Path(out) if out else Path(tempfile.mkdtemp(prefix="drive-"))
@@ -111,7 +112,7 @@ class Shell:
             self.root = Path(tempfile.mkdtemp(prefix="shu-", dir="/tmp"))
             self.out.mkdir(parents=True, exist_ok=True)
             self.session = Session(self.root / "0", self.out, self.size, self.scale, self.cancel,
-                                   self.timeout, self.ready_timeout, False)
+                                   self.timeout, self.ready_timeout, False, self.start_script, self.base_config)
             self.log = LogCursor(self.out / "shell.log")
             self.session.start(self.repo)
             self.window_started = time.monotonic()
