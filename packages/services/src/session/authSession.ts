@@ -16,6 +16,15 @@ const PAM_TIMEOUT_MS = 10000;
 
 const PASSWORD_ENCODER = new TextEncoder();
 const WORKER_OUTPUT_DECODER = new TextDecoder();
+/** Lock screen text for the fprintd VerifyStatus values that did not unlock. */
+const FINGERPRINT_STATUS: Record<string, string> = {
+    'verify-no-match': 'Digital não reconhecida.',
+    'verify-retry-scan': 'Não foi possível ler a digital. Toque de novo no leitor.',
+    'verify-swipe-too-short': 'Movimento curto demais. Deslize o dedo de novo.',
+    'verify-too-fast': 'Toque rápido demais. Mantenha o dedo no leitor.',
+    'verify-finger-not-centered': 'Dedo fora do centro. Toque de novo no leitor.',
+    'verify-remove-and-retry': 'Tire o dedo e toque de novo no leitor.',
+};
 export type PasswordWorker = (
     password: string,
     complete: (authenticated: boolean) => void
@@ -249,11 +258,8 @@ export default class AuthSession extends Object {
 
         const onStatus = (_fp: FingerprintAuth, status: string) => {
             if (this.#disposed || this.#completed) return;
-            if (status === 'verify-no-match') {
-                this.authStatus = 'Fingerprint did not match, retrying...';
-            } else if (status === 'verify-retry' || status === 'verify-swipe-too-short') {
-                this.authStatus = 'Try again...';
-            }
+            const message = FINGERPRINT_STATUS[status];
+            if (message) this.authStatus = message;
         };
 
         this.#fpSignalIds = [

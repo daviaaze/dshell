@@ -223,11 +223,22 @@ describe('AuthSession', () => {
         resolve();
         await delay(0);
         fingerprint.verified();
-        fingerprint.statusChanged('verify-retry');
+        fingerprint.statusChanged('verify-retry-scan');
 
         expect(fingerprint.starts).toBe(0);
         expect(successes).toBe(0);
         expect(session.authStatus).toBe('');
+    });
+
+    it.async('says what to do when fprintd could not read the finger', async () => {
+        const fingerprint = new FakeFingerprint({available: true});
+        const session = makeSession(new FakePasswordWorker(), fingerprint);
+
+        await session.start();
+        fingerprint.statusChanged('verify-retry-scan');
+
+        expect(session.authStatus).toBeTruthy();
+        session.cancel();
     });
 
     it('keeps fingerprint signal ownership independent between sessions', () => {
