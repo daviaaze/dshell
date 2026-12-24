@@ -117,29 +117,6 @@ describe('EncryptedStore', () => {
         expect(store.getAllEntries().length).toBe(0);
     });
 
-    it('searchEntries returns text matches', () => {
-        const store = freshStore();
-        store.addEntry({
-            id: 's1',
-            type: 'text',
-            content: 'hello world',
-            mimeType: 'text/plain',
-            timestamp: 1000,
-            pinned: false,
-        });
-        store.addEntry({
-            id: 's2',
-            type: 'text',
-            content: 'goodbye world',
-            mimeType: 'text/plain',
-            timestamp: 2000,
-            pinned: false,
-        });
-        const results = store.searchEntries('hello');
-        expect(results.length).toBe(1);
-        expect(results[0]!.content).toBe('hello world');
-    });
-
     it('togglePin toggles the pinned flag', () => {
         const store = freshStore();
         store.addEntry({

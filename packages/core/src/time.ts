@@ -40,11 +40,6 @@ export function relativeTime(unix: number): string {
     return `há ${Math.floor(hours / 24)} d`;
 }
 
-/** Wall-clock time of a unix timestamp ("%H:%M:%S"). */
-export function fullTimestamp(unix: number): string {
-    return GLib.DateTime.new_from_unix_local(unix)!.format('%H:%M:%S') || 'ERROR';
-}
-
 /** Format milliseconds as a human-readable duration (e.g. "1:05:30", "5:00"). */
 export function fmtDuration(ms: number): string {
     const totalSec = Math.max(0, Math.floor(ms / 1000));

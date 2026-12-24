@@ -1,8 +1,6 @@
 import type Gdk from 'gi://Gdk?version=4.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import type {JSX} from 'gnim';
-import {usePopoverCleanup} from './popoverCleanup';
 
 interface IconButtonProps {
     icon: string;
@@ -38,23 +36,4 @@ export const IconButton = (props: IconButtonProps) => (
         cursor={props.cursor}
         ref={setAccessibleName(props.accessibleLabel, props.accessibleDescription)}
     />
-);
-
-interface IconMenuButtonProps extends Omit<IconButtonProps, 'onClicked'> {
-    children?: JSX.Element | JSX.Element[];
-}
-
-export const IconMenuButton = (props: IconMenuButtonProps) => (
-    <Gtk.MenuButton
-        cssClasses={['circular', ...(props.cssClasses ?? [])]}
-        tooltipText={props.tooltipText ?? props.accessibleLabel}
-        cursor={props.cursor}
-        ref={(self) => {
-            setAccessibleName(props.accessibleLabel, props.accessibleDescription)(self);
-            usePopoverCleanup(self);
-        }}
-    >
-        {props.children}
-        <Gtk.Image iconName={props.icon} />
-    </Gtk.MenuButton>
 );

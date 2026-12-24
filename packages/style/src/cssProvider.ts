@@ -52,7 +52,7 @@ export class StyleSheetRegistry {
 
     /**
      * Register a named CSS block that can be updated later.
-     * Returns a unique key for update() / unregister().
+     * Returns a unique key for update().
      */
     register(css: string): string {
         const key = `__sheet_${this.#counter++}`;
@@ -69,14 +69,6 @@ export class StyleSheetRegistry {
         if (!entry) return;
         entry.css = css;
         if (css !== entry.loaded) this.#schedule();
-    }
-
-    /** Remove a named stylesheet from the registry. */
-    unregister(key: string): void {
-        const entry = this.#entries.get(key);
-        if (!entry) return;
-        this.#entries.delete(key);
-        entry.handle?.remove();
     }
 
     /** Give every sheet a slot, in registration order, once a display exists. */
@@ -141,8 +133,4 @@ export function registerStyleSheet(css: string): string {
 
 export function updateStyleSheet(key: string, css: string): void {
     registry.update(key, css);
-}
-
-export function unregisterStyleSheet(key: string): void {
-    registry.unregister(key);
 }

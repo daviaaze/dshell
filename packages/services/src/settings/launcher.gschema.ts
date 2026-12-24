@@ -4,9 +4,8 @@ import {defineSchemaList} from 'gnim/schema';
 /**
  * App launcher frecency settings (shell-domain).
  *
- * The frecency data is managed by FrecencyManager's own storage; this schema
- * declares the key so it is compiled into the app's gschema. No service reads
- * it via Gio.Settings directly.
+ * Nothing imports this module: `FrecencyStorage` opens the compiled schema by its id. Without it
+ * the ranking of launched apps would be forgotten at every restart.
  */
 export const launcherSettings = defineSettings('launcher', (s) =>
     s.key('frecency', 's', {

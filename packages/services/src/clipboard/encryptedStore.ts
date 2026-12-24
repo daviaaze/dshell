@@ -143,14 +143,6 @@ export class EncryptedStore extends Object {
         return [...this.#entries];
     }
 
-    searchEntries(query: string): ClipboardEntry[] {
-        if (!query) return this.#entries.slice(0, 20);
-        const lower = query.toLowerCase();
-        return this.#entries
-            .filter((entry) => entry.type === 'text' && entry.content.toLowerCase().includes(lower))
-            .slice(0, 20);
-    }
-
     getEntry(id: string): ClipboardEntry | null {
         return this.#entries.find((entry) => entry.id === id) ?? null;
     }
@@ -377,18 +369,8 @@ export class EncryptedStore extends Object {
     }
 }
 
-export function initStore(): void {
-    void EncryptedStore.get_default()
-        .initAsync()
-        .catch((error) => logger.error('clipboard', 'failed to initialize history:', error));
-}
-
 export function getAllEntries(): ClipboardEntry[] {
     return EncryptedStore.get_default().getAllEntries();
-}
-
-export function searchEntries(query: string): ClipboardEntry[] {
-    return EncryptedStore.get_default().searchEntries(query);
 }
 
 export function addEntry(entry: ClipboardEntry): void {

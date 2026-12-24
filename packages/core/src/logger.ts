@@ -199,18 +199,4 @@ export function guard<T>(category: string, label: string, fn: () => T): T | unde
     }
 }
 
-/** Await `promise`; on rejection, log the full error with stack and return undefined. */
-export async function guardAsync<T>(
-    category: string,
-    label: string,
-    promise: Promise<T>
-): Promise<T | undefined> {
-    try {
-        return await promise;
-    } catch (e) {
-        logger.error(category, `${label} failed:`, e);
-        return undefined;
-    }
-}
-
 export default logger;

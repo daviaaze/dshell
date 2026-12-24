@@ -128,19 +128,6 @@ export default class PowerProfiles {
     }
 }
 
-export function profileLabel(p: string): string {
-    switch (p) {
-        case PROFILE_POWER_SAVER:
-            return 'Power Saver';
-        case 'balanced':
-            return 'Balanced';
-        case 'performance':
-            return 'Performance';
-        default:
-            return 'Balanced';
-    }
-}
-
 export function nextProfile(p: string): Profile {
     switch (p) {
         case PROFILE_POWER_SAVER:

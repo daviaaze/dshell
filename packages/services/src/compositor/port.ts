@@ -61,15 +61,6 @@ export interface HyprlandDisplaySnapshot {
     active: unknown[];
 }
 
-export interface HyprlandKeyboard {
-    name: string;
-    active_keymap: string;
-}
-
-export interface HyprlandDevices {
-    keyboards: HyprlandKeyboard[];
-}
-
 /** Typed Hyprland boundary for compositor state and mutations. */
 export class CompositorPort {
     constructor(private readonly transport: CompositorTransport = hyprlandTransport) {}
@@ -104,34 +95,6 @@ export class CompositorPort {
             all: JSON.parse(all) as unknown[],
             active: JSON.parse(active) as unknown[],
         }));
-    }
-
-    async clientSnapshot(): Promise<unknown[]> {
-        return JSON.parse(await this.#request(['clients', '-j'])) as unknown[];
-    }
-
-    async deviceSnapshot(): Promise<HyprlandDevices> {
-        const devices: unknown = JSON.parse(await this.#request(['devices', '-j']));
-        if (typeof devices !== 'object' || devices === null || Array.isArray(devices))
-            throw new Error('Invalid Hyprland device snapshot');
-        if (!('keyboards' in devices) || !Array.isArray(devices.keyboards))
-            throw new Error('Invalid Hyprland keyboard snapshot');
-        return {
-            keyboards: devices.keyboards.filter(
-                (keyboard): keyboard is HyprlandKeyboard =>
-                    typeof keyboard === 'object' &&
-                    keyboard !== null &&
-                    !Array.isArray(keyboard) &&
-                    'name' in keyboard &&
-                    typeof keyboard.name === 'string' &&
-                    'active_keymap' in keyboard &&
-                    typeof keyboard.active_keymap === 'string'
-            ),
-        };
-    }
-
-    async switchKeyboardLayout(name: string): Promise<void> {
-        await this.#request(['switchxkblayout', name, 'next']);
     }
 
     async createHeadlessOutput(name: string): Promise<void> {

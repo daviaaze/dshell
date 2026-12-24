@@ -45,20 +45,6 @@ export interface LineSegment {
     y2: number;
 }
 
-/** Axis-aligned bounding box overlap test. */
-export function rectOverlap(
-    ax: number,
-    ay: number,
-    aw: number,
-    ah: number,
-    bx: number,
-    by: number,
-    bw: number,
-    bh: number
-): boolean {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
-
 /**
  * Clamp a boundary rect to a monitor's coordinate space and return the
  * visible edge segments. Pure geometry — no Cairo, no GI types — so it

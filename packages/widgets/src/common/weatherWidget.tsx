@@ -56,25 +56,6 @@ const localizedWindDirection = (windEnum: number): string => {
     const label = windDirectionLabel(windEnum);
     return WIND_DIRS_PT[label] ?? label;
 };
-/**
- * Weather icon + temp summary, suitable for a compact indicator.
- */
-export const WeatherIcon = () => {
-    const weather = WeatherLib.get_default();
-    return (
-        <Gtk.Box spacing={4} halign={Gtk.Align.CENTER}>
-            <Gtk.Image
-                iconName={bind(weather, 'info').as((w) => w?.get_icon_name() ?? '')}
-                pixelSize={20}
-            />
-            <Gtk.Label
-                label={bind(weather, 'info').as((w) =>
-                    w?.is_valid() ? w.get_temp_summary() : '—'
-                )}
-            />
-        </Gtk.Box>
-    );
-};
 
 /**
  * Compact sunrise + sunset + moon phase row.

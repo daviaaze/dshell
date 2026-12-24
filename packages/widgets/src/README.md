@@ -40,9 +40,8 @@ Reusable UI used across bar, quicksettings and settings; import each file direct
 | Component | File |
 |---|---|
 | `QuickControlButton` | `quickControlButton.tsx` |
-| `IconButton`, `IconMenuButton`, `setAccessibleName` | `iconButton.tsx` |
-| `ActionButton` | `actionButton.tsx` |
-| `LinkedBox`, `IconInfoRow` | `linkedBox.tsx`, `iconInfoRow.tsx` |
+| `IconButton`, `setAccessibleName` | `iconButton.tsx` |
+| `LinkedBox` | `linkedBox.tsx` |
 | `Slider` | `slider.tsx` |
 | `AudioEndpointControl`, `getVolumeIcon` | `audioControl.tsx` |
 | `Notification`, `PowerMenu`, `WeatherWidget` | `notification.tsx`, `powerMenu.tsx`, `weatherWidget.tsx` |

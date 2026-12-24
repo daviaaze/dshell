@@ -14,7 +14,6 @@ import {
     type ClipboardEntry,
     EncryptedStore,
     getAllEntries,
-    searchEntries,
     shutdownStore,
     addEntry as storeAddEntry,
     clearHistory as storeClearHistory,
@@ -106,10 +105,6 @@ export function stopClipboardHistory(): void {
 
 export function getHistory(): ClipboardEntry[] {
     return getAllEntries();
-}
-
-export function searchHistory(query: string): ClipboardEntry[] {
-    return searchEntries(query);
 }
 
 export async function copyEntryToClipboard(entry: ClipboardEntry): Promise<void> {

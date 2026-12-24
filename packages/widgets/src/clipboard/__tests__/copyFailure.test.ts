@@ -1,6 +1,5 @@
 import Gdk from 'gi://Gdk?version=4.0';
 import {type ClipboardEntry, copyEntryToClipboard} from '@shade/services/clipboard/history';
-import {copyClipboardItem} from '@shade/services/clipboard/index';
 import {describe, expect, it, run} from '../../__tests__/test-runner';
 
 const entry: ClipboardEntry = {
@@ -22,15 +21,6 @@ describe('clipboard copy failure propagation', () => {
         let rejected = false;
         try {
             await copyEntryToClipboard(entry);
-        } catch {
-            rejected = true;
-        }
-        expect(rejected).toBe(true);
-    });
-    it.async('rejects legacy copies instead of silently writing a fallback', async () => {
-        let rejected = false;
-        try {
-            await copyClipboardItem(entry);
         } catch {
             rejected = true;
         }

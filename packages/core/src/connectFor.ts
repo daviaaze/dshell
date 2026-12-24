@@ -63,19 +63,6 @@ export function connectFor(
 }
 
 /**
- * Register a "destroy" signal on a Gtk widget that also runs on Gnim cleanup.
- * Equivalent to `connectFor(self, widget, "destroy", callback)`.
- *
- * @param node  The Gnim reactive node
- * @param widget  The Gtk widget to watch for destruction
- * @param callback  Cleanup function
- * @returns The handler ID
- */
-export function connectDestroy(node: object, widget: Connectable, callback: () => void): number {
-    return connectFor(node, widget, 'destroy', callback);
-}
-
-/**
  * Clean up all signal handlers registered for a given Gnim node.
  * This is called automatically by Gnim's cleanup mechanism via `onCleanup`,
  * but can be invoked manually if needed.

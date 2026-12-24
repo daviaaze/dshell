@@ -36,26 +36,6 @@ export function toMagickGeometry(g: BoundaryGeometry): string {
     return `${g.width}x${g.height}+${g.x}+${g.y}`;
 }
 
-/**
- * Find the Hyprland monitor whose region contains the given point.
- * Falls back to the focused monitor when no match is found.
- */
-export function monitorForPoint(x: number, y: number) {
-    const hl = getHyprland();
-    if (!hl) return null;
-    for (const m of hl.monitors) {
-        if (x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height) {
-            return m;
-        }
-    }
-    return hl.focusedMonitor;
-}
-
-/** The monitor a geometry falls within (by its top-left point). */
-export function monitorForGeometry(g: BoundaryGeometry) {
-    return monitorForPoint(g.x, g.y);
-}
-
 export interface MonitorSnapshot {
     x: number;
     y: number;
@@ -142,19 +122,4 @@ export function localizeForStage(
 ): BoundaryGeometry {
     if (!getHyprland()) return g;
     return localizeToStagePixels(g, getDesktopStageBounds(), imageWidth, imageHeight);
-}
-
-/**
- * Parse a grim string and localize it for the stage, with a best-effort
- * fallback for malformed input.
- */
-export function grimToStageGeometry(geometry: string): BoundaryGeometry {
-    const g = parseGrimGeometry(geometry);
-    if (!g) {
-        logger.warn('screenshot', 'cannot parse grim geometry:', geometry);
-        const [, size] = geometry.split(' ');
-        const [gw, gh] = (size ?? '0x0').split('x').map(Number);
-        return {x: 0, y: 0, width: gw || 0, height: gh || 0};
-    }
-    return localizeForStage(g);
 }

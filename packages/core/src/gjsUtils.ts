@@ -36,15 +36,3 @@ export function toArray<T>(list: unknown): T[] {
     }
     return arr;
 }
-
-export function listLength(list: unknown): number {
-    if (!list) return 0;
-    if (Array.isArray(list)) return list.length;
-    let count = 0;
-    let l = list as GirListNode | null;
-    while (l) {
-        count++;
-        l = l.next ?? null;
-    }
-    return count;
-}

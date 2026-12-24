@@ -114,21 +114,6 @@ describe('StyleSheetRegistry cascade order', () => {
         expect(cascade()).toBe('A|B|C');
     });
 
-    it('drops an unregistered sheet immediately and leaves the others in place', () => {
-        const {host, tick, cascade} = fakeHost();
-        const registry = new StyleSheetRegistry(host);
-        registry.register('A');
-        const b = registry.register('B');
-        registry.register('C');
-        tick();
-
-        registry.unregister(b);
-        expect(cascade()).toBe('A|C');
-        registry.update(b, 'ignored');
-        tick();
-        expect(cascade()).toBe('A|C');
-    });
-
     it('attaches sheets registered before a display existed in registration order', () => {
         const {state, host, tick, cascade} = fakeHost(false);
         const registry = new StyleSheetRegistry(host);

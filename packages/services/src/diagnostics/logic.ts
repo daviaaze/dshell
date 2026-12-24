@@ -321,8 +321,6 @@ export const RECORD_SCHEMA = {
     dropped: {count: NUM},
 } as const satisfies Record<string, Record<string, FieldKind>>;
 
-export type RecordType = keyof typeof RECORD_SCHEMA;
-
 const VERSION_PATTERN = /^[0-9A-Za-z.+~-]{1,32}$/;
 
 function acceptable(kind: FieldKind, value: unknown, field: string): boolean {
